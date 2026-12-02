@@ -418,7 +418,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="dpr-theme.css?v=20261202p">
+  <link rel="stylesheet" href="dpr-theme.css?v=20261202q">
 </head>
 
 <body>
@@ -662,6 +662,7 @@
         <table>
           <thead>
             <tr>
+              <th>Receipt No</th>
               <th>Request ID</th>
               <th>Material</th>
               <th>Received Qty</th>
@@ -674,7 +675,7 @@
 
           <tbody id="historyBody">
             <tr>
-              <td colspan="7">
+              <td colspan="8">
                 Loading receiving history...
               </td>
             </tr>
@@ -1097,9 +1098,19 @@
       await loadReceivableMaterials();
       await loadHistory();
 
+      // Neat number from sql/010 (e.g. RCV-20261202-001).
+      let receiptNo = "";
+      const { data: saved } = await db
+        .from("production_receipts")
+        .select("receipt_no")
+        .eq("id", data)
+        .maybeSingle();
+      receiptNo = saved?.receipt_no ||
+        "RCV-" + String(data || "").replace(/-/g, "").slice(0, 8).toUpperCase();
+
       showMessage(
         "Material receiving confirmed successfully! " +
-        "Receipt Reference: RCV-" + String(data || "").replace(/-/g, "").slice(0, 8).toUpperCase(),
+        "Receipt No: " + receiptNo,
         "success"
       );
 
@@ -1150,12 +1161,10 @@
 
     const loading = document.createElement("tr");
     addCell(loading, "Loading...");
-    loading.lastChild.colSpan = 7;
+    loading.lastChild.colSpan = 8;
     body.appendChild(loading);
 
-    let query = db
-      .from("production_receipts")
-      .select(`
+    const historyColumns = `
         id,
         request_uuid,
         material_id,
@@ -1171,20 +1180,23 @@
           material_code,
           material_name
         )
-      `)
-      .order("received_at", {
-        ascending: false
-      })
-      .limit(100);
+      `;
 
-    if (currentRole === "Production") {
-      query = query.eq(
-        "received_by",
-        currentUser.id
-      );
-    }
+    const buildHistory = columns => {
+      let query = db
+        .from("production_receipts")
+        .select(columns)
+        .order("received_at", { ascending: false })
+        .limit(100);
+      if (currentRole === "Production") {
+        query = query.eq("received_by", currentUser.id);
+      }
+      return query;
+    };
 
-    const { data, error } = await query;
+    // receipt_no comes from sql/010; fall back if not added yet.
+    let { data, error } = await buildHistory("receipt_no," + historyColumns);
+    if (error) ({ data, error } = await buildHistory(historyColumns));
 
     if (error) {
       body.replaceChildren();
@@ -1193,7 +1205,7 @@
       addCell(
         tr,
         "Unable to load history: " + error.message
-      ).colSpan = 7;
+      ).colSpan = 8;
 
       body.appendChild(tr);
       return;
@@ -1208,7 +1220,7 @@
       addCell(
         tr,
         "No receiving history yet."
-      ).colSpan = 7;
+      ).colSpan = 8;
 
       body.appendChild(tr);
       return;
@@ -1227,6 +1239,7 @@
             `${record.materials.material_name}`
           : record.material_id.slice(0, 8);
 
+      addCell(tr, record.receipt_no || "-");
       addCell(tr, requestLabel);
       addCell(tr, materialLabel);
       addCell(tr, formatQty(record.received_qty));
