@@ -1019,3 +1019,64 @@ textarea {
 .dpr-history-items { padding: 6px 4px 14px; }
 .dpr-history-items .dpr-items-table { min-width: 0; }
 .dpr-history-note { margin: 0 0 10px; color: #fda4af; font-size: 14px; }
+
+/* =====================================
+   MATERIAL PICKER (dropdown with ▾ button)
+   ===================================== */
+
+.mp-wrap { display: flex; align-items: stretch; width: 100%; }
+
+.mp-wrap input.item-material {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  min-width: 0;
+}
+
+.mp-toggle {
+  flex: none;
+  width: 44px;
+  border: 1px solid #334155;
+  border-left: 0;
+  border-radius: 0 9px 9px 0;
+  background: #18243a;
+  color: #f1f5f9;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.mp-toggle:hover, .mp-wrap.open .mp-toggle { color: #2dd4bf; border-color: #2dd4bf; }
+
+.mp-panel {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid #2c3d58;
+  border-radius: 12px;
+  background: #0f1828;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .45);
+}
+
+.mp-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  color: #e2e8f0;
+  font-size: 14px;
+}
+
+.mp-option strong { grid-row: 1 / span 2; align-self: center; color: #5eead4; font-size: 13px; white-space: nowrap; }
+.mp-option span { overflow-wrap: anywhere; }
+.mp-option small { color: #8fa1b9; font-size: 12px; }
+.mp-option.active, .mp-option:hover { background: #18243a; }
+.mp-empty { padding: 14px; color: #8fa1b9; font-size: 14px; text-align: center; }
+
+@media (max-width: 720px) {
+  .mp-option { padding: 12px; }
+  .mp-toggle { width: 48px; }
+}

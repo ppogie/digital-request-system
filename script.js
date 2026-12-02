@@ -817,7 +817,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.querySelectorAll(".item-material").forEach(input => {
         input.disabled = materials.length === 0;
         input.placeholder = materials.length
-          ? "Type material code or name"
+          ? "Tap ▾ or type to search"
           : "No materials available";
         input.dispatchEvent(new Event("input"));
       });
@@ -853,6 +853,175 @@ document.addEventListener("DOMContentLoaded", async () => {
     setText("itemCount", `${filled} item(s) selected`);
   }
 
+
+  // ------------------------------------------------------------
+  // Material picker: a dropdown that works the same on phones and
+  // computers (the browser's own <datalist> has no list button on
+  // iPhone). Tap ▾ to scroll the full list, or type to filter.
+  // ------------------------------------------------------------
+  let openPicker = null;
+
+  function closeOpenPicker() {
+    if (openPicker) openPicker.close();
+  }
+
+  document.addEventListener("pointerdown", event => {
+    if (openPicker && !openPicker.contains(event.target)) closeOpenPicker();
+  });
+  window.addEventListener("resize", () => openPicker?.position());
+  window.addEventListener("scroll", () => openPicker?.position(), true);
+
+  function createMaterialPicker(input, onPick) {
+    const wrap = document.createElement("div");
+    wrap.className = "mp-wrap";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "mp-toggle";
+    toggle.textContent = "▾";
+    toggle.setAttribute("aria-label", "Show material list");
+    toggle.tabIndex = -1;
+
+    const panel = document.createElement("div");
+    panel.className = "mp-panel";
+    panel.setAttribute("role", "listbox");
+    panel.hidden = true;
+    document.body.appendChild(panel);
+
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-autocomplete", "list");
+    wrap.append(input, toggle);
+
+    let shown = [];
+    let active = -1;
+
+    function matches(filter) {
+      const text = String(filter || "").trim().toLowerCase();
+      if (!text || materialByLabel.has(input.value.trim())) return materials;
+      const words = text.split(/\s+/);
+      return materials.filter(m => {
+        const hay = [m.material_code, m.material_name, m.supplier, m.unit]
+          .join(" ").toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+    }
+
+    function setActive(index) {
+      const options = panel.querySelectorAll(".mp-option");
+      options.forEach((o, i) => o.classList.toggle("active", i === index));
+      active = index;
+      options[index]?.scrollIntoView({ block: "nearest" });
+    }
+
+    function pick(material) {
+      input.value = materialLabel(material);
+      input.title = input.value;
+      input.dispatchEvent(new Event("input"));
+      input.dispatchEvent(new Event("change"));
+      api.close();
+      onPick?.(material);
+    }
+
+    function render(filter) {
+      shown = matches(filter).slice(0, 300);
+      panel.replaceChildren();
+      if (!shown.length) {
+        const empty = document.createElement("div");
+        empty.className = "mp-empty";
+        empty.textContent = materials.length ? "No material matches your search." : "No materials available.";
+        panel.appendChild(empty);
+      }
+      shown.forEach((m, i) => {
+        const option = document.createElement("div");
+        option.className = "mp-option";
+        option.setAttribute("role", "option");
+        const code = document.createElement("strong");
+        code.textContent = m.material_code;
+        const name = document.createElement("span");
+        name.textContent = m.material_name;
+        const meta = document.createElement("small");
+        meta.textContent = [m.supplier, m.unit].filter(Boolean).join(" · ");
+        option.append(code, name, meta);
+        // pointerdown + preventDefault keeps the keyboard/focus steady
+        option.addEventListener("pointerdown", event => {
+          event.preventDefault();
+          pick(m);
+        });
+        option.addEventListener("pointerenter", () => setActive(i));
+        panel.appendChild(option);
+      });
+      active = -1;
+    }
+
+    const api = {
+      contains: node => wrap.contains(node) || panel.contains(node),
+      position() {
+        if (panel.hidden) return;
+        const r = input.getBoundingClientRect();
+        const width = Math.max(r.width + toggle.offsetWidth, Math.min(360, window.innerWidth - 16));
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+        const below = window.innerHeight - r.bottom - 12;
+        const above = r.top - 12;
+        const openUp = below < 200 && above > below;
+        const maxH = Math.max(160, Math.min(320, openUp ? above : below));
+        panel.style.left = left + "px";
+        panel.style.width = width + "px";
+        panel.style.maxHeight = maxH + "px";
+        panel.style.top = openUp ? Math.max(8, r.top - maxH - 4) + "px" : r.bottom + 4 + "px";
+      },
+      open(filter) {
+        if (input.disabled) return;
+        if (openPicker && openPicker !== api) openPicker.close();
+        render(filter);
+        panel.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        wrap.classList.add("open");
+        openPicker = api;
+        api.position();
+      },
+      close() {
+        panel.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+        wrap.classList.remove("open");
+        if (openPicker === api) openPicker = null;
+      },
+      isOpen: () => !panel.hidden,
+      destroy() { api.close(); panel.remove(); }
+    };
+
+    toggle.addEventListener("pointerdown", event => event.preventDefault());
+    toggle.addEventListener("click", () => {
+      if (api.isOpen()) api.close();
+      else api.open(""); // full list, without opening the phone keyboard
+    });
+    input.addEventListener("focus", () => api.open(input.value));
+    input.addEventListener("input", event => {
+      if (event.isTrusted) api.open(input.value);
+    });
+    input.addEventListener("keydown", event => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        if (!api.isOpen()) api.open(input.value);
+        setActive(Math.min(active + 1, shown.length - 1));
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActive(Math.max(active - 1, 0));
+      } else if (event.key === "Enter" && api.isOpen() && active >= 0 && shown[active]) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        pick(shown[active]);
+      } else if (event.key === "Escape") {
+        api.close();
+      }
+    });
+    input.addEventListener("blur", () => setTimeout(() => {
+      if (document.activeElement !== input) api.close();
+    }, 150));
+
+    return { element: wrap, api };
+  }
+
   function addItemRow(focus = true) {
     const body = $("itemRows");
     if (!body) return;
@@ -870,12 +1039,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const matInput = document.createElement("input");
     matInput.type = "text";
     matInput.className = "item-material";
-    matInput.setAttribute("list", "materialOptions");
     matInput.autocomplete = "off";
-    matInput.placeholder = materials.length ? "Type material code or name" : "Loading materials...";
+    matInput.placeholder = materials.length ? "Tap ▾ or type to search" : "Loading materials...";
     matInput.disabled = !materials.length;
     matInput.setAttribute("aria-label", "Material");
-    matCell.appendChild(matInput);
+    const picker = createMaterialPicker(matInput, () => qtyInput.focus());
+    matCell.appendChild(picker.element);
 
     const supplierCell = document.createElement("td");
     supplierCell.className = "item-supplier";
@@ -904,6 +1073,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     remove.title = "Remove this row";
     remove.setAttribute("aria-label", "Remove row");
     remove.addEventListener("click", () => {
+      picker.api.destroy();
       tr.remove();
       renumberRows();
     });
@@ -950,6 +1120,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   function resetItemRows() {
     const body = $("itemRows");
     if (!body) return;
+    closeOpenPicker();
+    document.querySelectorAll(".mp-panel").forEach(panel => panel.remove());
     body.replaceChildren();
     addItemRow(false);
     setItemFeedback("");
