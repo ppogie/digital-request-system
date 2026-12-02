@@ -88,10 +88,10 @@ begin
   into v_item_count
   from jsonb_array_elements(p_items) as x;
 
-  select count(distinct m.id)
+  select count(distinct m.material_id)
   into v_matched
   from jsonb_array_elements(p_items) as x
-  join public.materials m on m.id::text = x ->> 'material_id';
+  join public.materials m on m.material_id::text = x ->> 'material_id';
 
   if v_matched <> v_item_count then
     raise exception 'One or more selected materials no longer exist. Refresh the page and try again.';
@@ -118,10 +118,10 @@ begin
   insert into public.request_details (
     request_uuid, material_id, requested_quantity, issued_quantity
   )
-  select v_request, m.id, sum((x ->> 'quantity')::numeric), 0
+  select v_request, m.material_id, sum((x ->> 'quantity')::numeric), 0
   from jsonb_array_elements(p_items) as x
-  join public.materials m on m.id::text = x ->> 'material_id'
-  group by m.id;
+  join public.materials m on m.material_id::text = x ->> 'material_id'
+  group by m.material_id;
 
   return v_request;
 end;
