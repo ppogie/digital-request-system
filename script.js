@@ -49,7 +49,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Material catalogue and the items chosen in the request form.
   let materials = [];
   const materialByLabel = new Map();
-  const selectedItems = new Map(); // material id -> { material, quantity }
 
   const nav = $("mainNav");
   const main = $("appMain");
@@ -288,7 +287,9 @@ document.addEventListener("DOMContentLoaded", async () => {
           "Older requests made by another account are not included."
         : role === "Logistic"
           ? "Showing records accessible to the Logistic account."
-          : "Staff access is limited to the basic dashboard."
+          : role === "Admin"
+            ? "Admin account: manage employees. Request KPIs are not shown."
+            : "Staff access is limited to the basic dashboard."
     );
 
     updateActiveMenu();
@@ -426,6 +427,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       badge.textContent = status;
 
       statusCell.appendChild(badge);
+
+      if (item.short_closed_at) {
+        const shortBadge = document.createElement("span");
+        shortBadge.className = "dpr-pill rejected";
+        shortBadge.style.marginLeft = "6px";
+        shortBadge.textContent = "Closed – Short";
+        shortBadge.title = "Reason: " + (item.short_reason || "-");
+        statusCell.appendChild(shortBadge);
+      }
       tr.appendChild(statusCell);
       tbody.appendChild(tr);
     });
@@ -467,7 +477,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function loadRequests() {
-    if (role === "Staff") {
+    if (role === "Staff" || role === "Admin") {
       [
         "pendingCount",
         "approvedCount",
@@ -480,29 +490,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     setText("requestList", "Loading requests...");
 
     try {
-      let query = db
-        .from("requests")
-        .select(
-          "request_id,request_date,requested_by," +
-          "staff_id,product_model,production_quantity," +
-          "status,created_at"
-        )
-        .order("created_at", {
-          ascending: false
-        })
-        .limit(1000);
+      const baseColumns =
+        "request_id,request_date,requested_by," +
+        "staff_id,product_model,production_quantity," +
+        "status,created_at";
 
-      // Production can see own requests.
-      // Logistic reads requests allowed by RLS.
+      const buildQuery = columns => {
+        let query = db
+          .from("requests")
+          .select(columns)
+          .order("created_at", { ascending: false })
+          .limit(1000);
 
-      if (role === "Production") {
-        query = query.eq(
-          "requested_by",
-          user.id
-        );
-      }
+        // Production can see own requests.
+        // Logistic reads requests allowed by RLS.
+        if (role === "Production") {
+          query = query.eq("requested_by", user.id);
+        }
+        return query;
+      };
 
-      const { data, error } = await query;
+      // short_* columns come from sql/008; fall back if not added yet.
+      let { data, error } = await buildQuery(baseColumns + ",short_closed_at,short_reason");
+      if (error) ({ data, error } = await buildQuery(baseColumns));
 
       if (error) throw error;
 
@@ -536,7 +546,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ==========================================
 
   async function loadReceivingCount() {
-    if (role === "Staff") {
+    if (role === "Staff" || role === "Admin") {
       setText("receivedCount", "—");
       return;
     }
@@ -600,7 +610,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function loadReturnCounts() {
-    if (role === "Staff") {
+    if (role === "Staff" || role === "Admin") {
       setText("returnPendingCount", "—");
       setText("returnAcceptedCount", "—");
       return;
@@ -631,7 +641,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   // ==========================================
-  // MATERIAL ITEM PICKER
+  // MATERIAL ITEMS (table rows with a "+" button)
   // ==========================================
 
   const MAX_ITEMS = 100;
@@ -663,28 +673,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     return value > 0 && Number.isFinite(value) ? value : null;
   }
 
-  function findTypedMaterial() {
-    const typed = ($("materialSearch")?.value || "").trim();
+  // Accepts the full list label, or just the material code.
+  function findMaterial(text) {
+    const typed = String(text || "").trim();
     if (!typed) return null;
-
     if (materialByLabel.has(typed)) return materialByLabel.get(typed);
-
-    // Allow typing only the exact material code.
     const lower = typed.toLowerCase();
     return materials.find(m =>
       String(m.material_code).toLowerCase() === lower
     ) || null;
   }
 
-  function updateUnitHint() {
-    const material = findTypedMaterial();
-    setText("materialUnit", material?.unit ? `(${material.unit})` : "");
-  }
-
   async function loadMaterials() {
-    const search = $("materialSearch");
     const list = $("materialOptions");
-    if (!search || !list) return;
+    if (!list) return;
 
     try {
       const query = columns => db
@@ -712,11 +714,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         list.appendChild(option);
       });
 
-      search.disabled = materials.length === 0;
-      $("addMaterial").disabled = materials.length === 0;
-      search.placeholder = materials.length
-        ? "Type material code or name"
-        : "No materials available";
+      document.querySelectorAll(".item-material").forEach(input => {
+        input.disabled = materials.length === 0;
+        input.placeholder = materials.length
+          ? "Type material code or name"
+          : "No materials available";
+        input.dispatchEvent(new Event("input"));
+      });
+      $("addRow").disabled = materials.length === 0;
 
       if (!materials.length) {
         setItemFeedback(
@@ -726,7 +731,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
     } catch (error) {
-      search.placeholder = "Materials unavailable";
       setItemFeedback(
         "Could not load materials: " + error.message,
         "error"
@@ -734,181 +738,164 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  function renderSelectedItems() {
-    const box = $("selectedItems");
-    if (!box) return;
-
-    box.replaceChildren();
-
-    if (!selectedItems.size) {
-      const empty = document.createElement("p");
-      empty.className = "dpr-items-empty";
-      empty.textContent = "No items added yet.";
-      box.appendChild(empty);
-      return;
-    }
-
-    const wrap = document.createElement("div");
-    wrap.className = "dpr-items-table-wrap";
-
-    const table = document.createElement("table");
-    table.className = "dpr-items-table";
-
-    const thead = document.createElement("thead");
-    const head = document.createElement("tr");
-    ["#", "Code", "Material", "Supplier", "Quantity", "Unit", ""].forEach(title => {
-      const th = document.createElement("th");
-      th.textContent = title;
-      head.appendChild(th);
-    });
-    thead.appendChild(head);
-    table.appendChild(thead);
-
-    const tbody = document.createElement("tbody");
-    let index = 0;
-
-    selectedItems.forEach((entry, id) => {
-      index += 1;
-      const { material } = entry;
-      const tr = document.createElement("tr");
-
-      addCell(tr, index);
-      addCell(tr, material.material_code);
-      addCell(tr, material.material_name);
-      addCell(tr, material.supplier || "-");
-
-      const qtyCell = document.createElement("td");
-      const qtyInput = document.createElement("input");
-      qtyInput.type = "number";
-      qtyInput.min = "0.0001";
-      qtyInput.step = "any";
-      qtyInput.value = String(entry.quantity);
-      qtyInput.setAttribute(
-        "aria-label",
-        "Quantity for " + material.material_code
-      );
-      qtyInput.addEventListener("change", () => {
-        const qty = parseQty(qtyInput.value);
-        if (qty === null) {
-          qtyInput.value = String(entry.quantity);
-          setItemFeedback(
-            "Quantity must be more than 0 (max 4 decimal places).",
-            "error"
-          );
-          return;
-        }
-        entry.quantity = qty;
-        setItemFeedback("");
-      });
-      qtyCell.appendChild(qtyInput);
-      tr.appendChild(qtyCell);
-
-      addCell(tr, material.unit || "-");
-
-      const actionCell = document.createElement("td");
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "dpr-remove-btn";
-      remove.textContent = "Remove";
-      remove.setAttribute(
-        "aria-label",
-        "Remove " + material.material_code
-      );
-      remove.addEventListener("click", () => {
-        selectedItems.delete(id);
-        renderSelectedItems();
-        setItemFeedback(`${material.material_code} removed.`);
-      });
-      actionCell.appendChild(remove);
-      tr.appendChild(actionCell);
-
-      tbody.appendChild(tr);
-    });
-
-    table.appendChild(tbody);
-    wrap.appendChild(table);
-    box.appendChild(wrap);
-
-    const count = document.createElement("p");
-    count.className = "dpr-items-count";
-    count.textContent =
-      `${selectedItems.size} item(s) selected.`;
-    box.appendChild(count);
+  function itemRows() {
+    return [...document.querySelectorAll("#itemRows tr")];
   }
 
-  function addSelectedItem() {
-    const material = findTypedMaterial();
+  function renumberRows() {
+    const rows = itemRows();
+    rows.forEach((tr, index) => {
+      tr.querySelector(".item-no").textContent = String(index + 1);
+      tr.querySelector(".item-remove").disabled = rows.length === 1;
+    });
+    $("addRow").disabled = rows.length >= MAX_ITEMS || !materials.length;
+    const filled = rows.filter(tr => findMaterial(tr.querySelector(".item-material").value)).length;
+    setText("itemCount", `${filled} item(s) selected`);
+  }
 
-    if (!material) {
-      setItemFeedback(
-        "Please choose an item from the list.",
-        "error"
-      );
-      $("materialSearch")?.focus();
+  function addItemRow(focus = true) {
+    const body = $("itemRows");
+    if (!body) return;
+    if (itemRows().length >= MAX_ITEMS) {
+      setItemFeedback(`Maximum ${MAX_ITEMS} items per request.`, "error");
       return;
     }
 
-    const qty = parseQty($("materialQty").value);
+    const tr = document.createElement("tr");
 
-    if (qty === null) {
-      setItemFeedback(
-        "Enter a quantity more than 0 (max 4 decimal places).",
-        "error"
-      );
-      $("materialQty")?.focus();
-      return;
+    const noCell = document.createElement("td");
+    noCell.className = "item-no";
+
+    const matCell = document.createElement("td");
+    const matInput = document.createElement("input");
+    matInput.type = "text";
+    matInput.className = "item-material";
+    matInput.setAttribute("list", "materialOptions");
+    matInput.autocomplete = "off";
+    matInput.placeholder = materials.length ? "Type material code or name" : "Loading materials...";
+    matInput.disabled = !materials.length;
+    matInput.setAttribute("aria-label", "Material");
+    matCell.appendChild(matInput);
+
+    const supplierCell = document.createElement("td");
+    supplierCell.className = "item-supplier";
+    supplierCell.textContent = "-";
+
+    const qtyCell = document.createElement("td");
+    const qtyInput = document.createElement("input");
+    qtyInput.type = "number";
+    qtyInput.className = "item-qty";
+    qtyInput.min = "0.0001";
+    qtyInput.step = "any";
+    qtyInput.inputMode = "decimal";
+    qtyInput.placeholder = "0";
+    qtyInput.setAttribute("aria-label", "Quantity");
+    qtyCell.appendChild(qtyInput);
+
+    const unitCell = document.createElement("td");
+    unitCell.className = "item-unit";
+    unitCell.textContent = "-";
+
+    const removeCell = document.createElement("td");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "item-remove";
+    remove.textContent = "✕";
+    remove.title = "Remove this row";
+    remove.setAttribute("aria-label", "Remove row");
+    remove.addEventListener("click", () => {
+      tr.remove();
+      renumberRows();
+    });
+    removeCell.appendChild(remove);
+
+    matInput.addEventListener("input", () => {
+      const material = findMaterial(matInput.value);
+      supplierCell.textContent = material?.supplier || "-";
+      unitCell.textContent = material?.unit || "-";
+      matInput.classList.toggle("invalid", !!matInput.value.trim() && !material);
+      renumberRows();
+    });
+
+    // Typing just the code: show the full name once the box is left.
+    matInput.addEventListener("change", () => {
+      const material = findMaterial(matInput.value);
+      if (material) {
+        matInput.value = materialLabel(material);
+        matInput.title = matInput.value;
+      }
+    });
+
+    // Enter in the quantity box adds a new row.
+    qtyInput.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addItemRow();
+      }
+    });
+    matInput.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        matInput.dispatchEvent(new Event("change"));
+        qtyInput.focus();
+      }
+    });
+
+    tr.append(noCell, matCell, supplierCell, qtyCell, unitCell, removeCell);
+    body.appendChild(tr);
+    renumberRows();
+    if (focus && !matInput.disabled) matInput.focus();
+  }
+
+  function resetItemRows() {
+    const body = $("itemRows");
+    if (!body) return;
+    body.replaceChildren();
+    addItemRow(false);
+    setItemFeedback("");
+  }
+
+  // Reads the rows. Returns { items } or { error, focus }.
+  function collectItems() {
+    const merged = new Map(); // material id -> { material_id, quantity }
+
+    for (const [index, tr] of itemRows().entries()) {
+      const matInput = tr.querySelector(".item-material");
+      const qtyInput = tr.querySelector(".item-qty");
+      const typed = matInput.value.trim();
+      const qtyText = qtyInput.value.trim();
+      const rowNo = index + 1;
+
+      if (!typed && !qtyText) continue; // empty row: ignore
+
+      const material = findMaterial(typed);
+      if (!material) {
+        return { error: `Row ${rowNo}: choose a material from the list.`, focus: matInput };
+      }
+
+      const qty = parseQty(qtyText);
+      if (qty === null) {
+        return { error: `Row ${rowNo}: quantity must be more than 0 (max 4 decimal places).`, focus: qtyInput };
+      }
+
+      const existing = merged.get(material.material_id);
+      if (existing) {
+        existing.quantity = Math.round((existing.quantity + qty) * 10000) / 10000;
+      } else {
+        merged.set(material.material_id, { material_id: material.material_id, quantity: qty });
+      }
     }
 
-    const existing = selectedItems.get(material.material_id);
-
-    if (!existing && selectedItems.size >= MAX_ITEMS) {
-      setItemFeedback(
-        `Maximum ${MAX_ITEMS} items per request.`,
-        "error"
-      );
-      return;
+    if (!merged.size) {
+      return { error: "Please add at least one material item.", focus: itemRows()[0]?.querySelector(".item-material") };
     }
 
-    if (existing) {
-      existing.quantity =
-        Math.round((existing.quantity + qty) * 10000) / 10000;
-      setItemFeedback(
-        `${material.material_code} already in list — ` +
-        `quantity updated to ${formatQty(existing.quantity)}.`,
-        "success"
-      );
-    } else {
-      selectedItems.set(material.material_id, { material, quantity: qty });
-      setItemFeedback(
-        `${material.material_code} added.`,
-        "success"
-      );
-    }
-
-    setFeedback("");
-    $("materialSearch").value = "";
-    $("materialQty").value = "";
-    setText("materialUnit", "");
-    renderSelectedItems();
-    $("materialSearch").focus();
+    return { items: [...merged.values()] };
   }
 
   function setupItemPicker() {
-    $("addMaterial")?.addEventListener("click", addSelectedItem);
-    $("materialSearch")?.addEventListener("input", updateUnitHint);
-
-    // Pressing Enter in the item fields adds the item
-    // instead of submitting the whole request.
-    ["materialSearch", "materialQty"].forEach(id => {
-      $(id)?.addEventListener("keydown", event => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          addSelectedItem();
-        }
-      });
-    });
-
-    renderSelectedItems();
+    $("addRow")?.addEventListener("click", () => addItemRow());
+    resetItemRows();
   }
 
   // ==========================================
@@ -932,11 +919,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     select.addEventListener("change", () => rememberStaff(select.value));
 
     try {
-      const { data, error } = await db
+      const query = columns => db
         .from("employees")
-        .select("employee_id,full_name,department,position,is_active")
+        .select(columns)
         .order("full_name", { ascending: true })
         .limit(2000);
+
+      // email column comes from sql/006; fall back if not added yet.
+      let { data, error } = await query("employee_id,full_name,department,position,is_active,email");
+      if (error) ({ data, error } = await query("employee_id,full_name,department,position,is_active"));
 
       if (error) throw error;
 
@@ -962,6 +953,20 @@ document.addEventListener("DOMContentLoaded", async () => {
           (employee.position ? ` (${employee.position})` : "");
         select.appendChild(option);
       });
+
+      // If the logged-in account is linked to a Production employee
+      // (same email), fill it in automatically and lock it.
+      const myEmail = String(user?.email || "").toLowerCase();
+      const me = staff.find(e => e.email && String(e.email).toLowerCase() === myEmail);
+
+      if (me) {
+        select.value = me.employee_id;
+        select.disabled = true;
+        setText("staffAutoNote", "Filled in automatically from your login account.");
+        return;
+      }
+
+      setText("staffAutoNote", "");
 
       const previous = lastStaff();
       if (previous && staff.some(e => e.employee_id === previous)) {
@@ -1021,19 +1026,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
 
-    if (!selectedItems.size) {
-      setFeedback(
-        "Please add at least one material item.",
-        true
-      );
-      $("materialSearch")?.focus();
+    const collected = collectItems();
+
+    if (collected.error) {
+      setFeedback(collected.error, true);
+      collected.focus?.focus();
       return;
     }
 
-    const items = [...selectedItems.values()].map(entry => ({
-      material_id: entry.material.material_id,
-      quantity: entry.quantity
-    }));
+    const items = collected.items;
 
     const confirmed = window.confirm(
       `Submit request for ${staffId} ` +
@@ -1065,9 +1066,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       $("remarks").value = "";
       $("requestDate").value = today();
-      selectedItems.clear();
-      renderSelectedItems();
-      setItemFeedback("");
+      resetItemRows();
 
       setFeedback(
         `Request ${newRequestId} submitted successfully ` +
@@ -1165,7 +1164,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       role = profile?.role;
 
-      if (!["Staff", "Production", "Logistic"]
+      if (!["Staff", "Production", "Logistic", "Admin"]
         .includes(role)) {
         throw new Error(
           "Your account does not have a valid role."

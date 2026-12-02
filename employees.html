@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Employee Management | DPR</title>
 
-<link rel="stylesheet" href="dpr-theme.css?v=20261202h">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202m">
 
 <style>
 * { box-sizing: border-box; }
@@ -209,7 +209,7 @@ body {
 }
 </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202h">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202m">
 
 </head>
 
@@ -226,36 +226,6 @@ body {
     Dashboard
   </a>
 
-  <!-- STAFF ONLY -->
-
-  <a href="index.html#request"
-     id="staffRequestNav" hidden>
-    Create Request
-  </a>
-
-  <a href="index.html#history">
-    Request History
-  </a>
-
-  <!-- LOGISTIC ONLY -->
-
-  <a href="logistic.html"
-     class="logistic-only" hidden>
-    Logistic Approval
-  </a>
-
-  <a href="issuing.html"
-     class="logistic-only" hidden>
-    Material Issuing
-  </a>
-
-  <a href="receipt.html"
-     class="logistic-only" hidden>
-    Email Receipt
-  </a>
-
-  <!-- EMPLOYEE MANAGEMENT -->
-
   <a href="employees.html" class="active">
     Employee Management
   </a>
@@ -270,7 +240,7 @@ body {
     <div>
       <h1>Employee Management</h1>
       <p class="em-muted">
-        Manage Logistic and Production employees
+        Admin only — manage Logistic and Production employees
       </p>
       <p class="em-muted" id="roleInfo">
         Checking login...
@@ -312,6 +282,14 @@ body {
       <div>
         <label for="fullName">Full Name</label>
         <input id="fullName" required maxlength="150">
+      </div>
+
+      <div>
+        <label for="employeeEmail">Login Email</label>
+        <input id="employeeEmail" type="email" maxlength="200"
+               placeholder="e.g. ali@gmail.com">
+        <small class="em-muted">Same email the person uses to log in.
+        Their account role is set from Department automatically.</small>
       </div>
 
       <div>
@@ -374,6 +352,7 @@ body {
           <tr>
             <th>Employee ID</th>
             <th>Full Name</th>
+            <th>Login Email</th>
             <th>Department</th>
             <th>Position</th>
             <th>Status</th>
@@ -381,7 +360,7 @@ body {
           </tr>
         </thead>
         <tbody id="employeeRows">
-          <tr><td colspan="6">Loading...</td></tr>
+          <tr><td colspan="7">Loading...</td></tr>
         </tbody>
       </table>
     </div>
@@ -406,6 +385,8 @@ const db = window.supabase.createClient(
 const el = id => document.getElementById(id);
 
 let employees = [];
+let accountStatus = new Map();   // email -> { role }
+let accountStatusLoaded = false;
 let canManage = false;
 let editingId = null;
 
@@ -437,26 +418,20 @@ async function init() {
   }
 
  
-canManage = profile.role === "Logistic";
-
-// Show Logistic menus only for Logistic users
-document.querySelectorAll(".logistic-only")
-  .forEach(link => {
-    link.hidden = !canManage;
-  });
-
-// Show Create Request only for Staff users
-const staffRequestNav =
-  document.getElementById("staffRequestNav");
-
-if (staffRequestNav) {
-  staffRequestNav.hidden = canManage;
-}
+canManage = profile.role === "Admin";
 
 // Display login role
 el("roleInfo").textContent =
   `${user.email} | Role: ${profile.role}`;
 
+// Employee Management is for the Admin account only.
+if (!canManage) {
+  document.querySelectorAll(".em-stats, .em-card, .em-toolbar")
+    .forEach(node => { node.hidden = true; });
+  el("addBtn").hidden = true;
+  showMessage("Access denied. Employee Management is for the Admin account only.", true);
+  return;
+}
 
   el("addBtn").hidden = !canManage;
 
@@ -475,6 +450,19 @@ async function loadEmployees() {
   }
 
   employees = data || [];
+
+  // Which employee emails already have a login account (Admin only, sql/006).
+  accountStatus = new Map();
+  accountStatusLoaded = false;
+  if (canManage) {
+    const { data: accounts, error: accountError } =
+      await db.rpc("employee_accounts");
+    if (!accountError) {
+      (accounts || []).forEach(a =>
+        accountStatus.set(String(a.email).toLowerCase(), a));
+      accountStatusLoaded = true;
+    }
+  }
 
   el("totalCount").textContent = employees.length;
 
@@ -507,7 +495,8 @@ function renderEmployees() {
   const filtered = employees.filter(e => {
     const matchText =
       String(e.employee_id).toLowerCase().includes(keyword) ||
-      String(e.full_name).toLowerCase().includes(keyword);
+      String(e.full_name).toLowerCase().includes(keyword) ||
+      String(e.email || "").toLowerCase().includes(keyword);
 
     const matchDepartment =
       department === "All" ||
@@ -522,7 +511,7 @@ function renderEmployees() {
   if (!filtered.length) {
     const row = document.createElement("tr");
     addCell(row, "No employees found")
-      .colSpan = 6;
+      .colSpan = 7;
     tbody.appendChild(row);
     return;
   }
@@ -532,6 +521,23 @@ function renderEmployees() {
 
     addCell(row, employee.employee_id);
     addCell(row, employee.full_name);
+
+    const emailCell = addCell(row, employee.email || "-");
+    if (employee.email) {
+      const account = accountStatus.get(String(employee.email).toLowerCase());
+      const tag = document.createElement("small");
+      tag.style.display = "block";
+      tag.style.marginTop = "3px";
+      if (account) {
+        tag.textContent = `✓ Account linked · role ${account.role || "-"}`;
+        tag.style.color = "#6ee7b7";
+      } else if (accountStatusLoaded) {
+        tag.textContent = "No login account yet";
+        tag.style.color = "#fbbf24";
+      }
+      emailCell.appendChild(tag);
+    }
+
     addCell(row, employee.department);
     addCell(row, employee.position || "-");
 
@@ -583,6 +589,7 @@ function editEmployee(id) {
 
   el("employeeId").value = employee.employee_id;
   el("fullName").value = employee.full_name;
+  el("employeeEmail").value = employee.email || "";
   el("department").value = employee.department;
   el("position").value = employee.position || "";
   el("employeeActive").value =
@@ -600,6 +607,7 @@ async function saveEmployee(event) {
   const payload = {
     employee_id: el("employeeId").value.trim(),
     full_name: el("fullName").value.trim(),
+    email: el("employeeEmail").value.trim().toLowerCase() || null,
     department: el("department").value,
     position: el("position").value.trim() || null,
     is_active: el("employeeActive").value === "true"
@@ -629,7 +637,12 @@ async function saveEmployee(event) {
   saveButton.disabled = false;
 
   if (result.error) {
-    showMessage(result.error.message, true);
+    showMessage(
+      result.error.code === "23505"
+        ? "This Employee ID or Login Email is already used by another employee."
+        : result.error.message,
+      true
+    );
     return;
   }
 

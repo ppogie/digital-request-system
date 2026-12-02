@@ -98,6 +98,21 @@
     .pill-none { background: rgba(251, 191, 36, .12); color: var(--amber); }
     .pill-partial { background: rgba(125, 211, 252, .12); color: var(--sky); }
     .pill-done { background: rgba(52, 211, 153, .12); color: var(--green); }
+    .pill-short { background: rgba(253, 164, 175, .12); color: var(--red); }
+    .short-card { margin-top: 18px; padding: 16px 20px; border-radius: var(--radius); border: 1px dashed #6f2b37; background: rgba(253, 164, 175, .04); }
+    .short-card .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .short-card strong { display: block; }
+    .short-card span { color: var(--muted); font-size: 14px; }
+    .short-form { display: grid; grid-template-columns: 220px 1fr; gap: 12px; margin-top: 14px; }
+    .short-form select, .short-form input { padding: 10px 12px; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--border); border-radius: 10px; }
+    .short-form .buttons { grid-column: 1 / -1; display: flex; gap: 10px; justify-content: flex-end; }
+    .btn-short { padding: 10px 16px; border: 1px solid #6f2b37; border-radius: 10px; background: transparent; color: var(--red); font-weight: 700; }
+    .btn-short:hover:not(:disabled) { background: rgba(253, 164, 175, .08); }
+    .btn-short.solid { background: #be3348; border-color: #be3348; color: #fff; }
+    .short-banner { margin-top: 18px; padding: 16px 20px; border-radius: var(--radius); border: 1px solid #6f2b37; background: linear-gradient(90deg, rgba(253, 164, 175, .1), rgba(253, 164, 175, .03)); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .short-banner strong { display: block; color: var(--red); }
+    .short-banner span { color: var(--muted); font-size: 14px; }
+    @media (max-width: 760px) { .short-form { grid-template-columns: 1fr; } }
     .pill-unsaved { outline: 1px dashed var(--amber); outline-offset: 2px; }
 
     button { font: inherit; cursor: pointer; }
@@ -170,7 +185,7 @@
     <div class="stats" id="stats" hidden>
       <div class="stat waiting"><span>Not issued yet</span><strong id="statWaiting">0</strong></div>
       <div class="stat partial"><span>Partially issued</span><strong id="statPartial">0</strong></div>
-      <div class="stat done"><span>Completed</span><strong id="statDone">0</strong></div>
+      <div class="stat done"><span>Completed / Closed</span><strong id="statDone">0</strong></div>
     </div>
 
     <p id="message" role="status" aria-live="polite">Checking login...</p>
@@ -206,7 +221,8 @@
       let db;
       let approvedRequests = [];
       const progress = new Map(); // request uuid -> { total, done, started }
-      const current = { rows: [], inputs: new Map(), requestUuid: "" };
+      const current = { rows: [], inputs: new Map(), requestUuid: "", closed: false };
+      let shortSupported = false;
 
       // ---------- helpers ----------
       function notify(text, type = "") {
@@ -229,6 +245,7 @@
         return n >= min && n <= max ? n : null;
       }
       function statusOf(issued, required) {
+        if (current.closed && issued < required) return ["Short", "pill-short"];
         if (issued <= 0) return ["Not issued", "pill-none"];
         if (issued < required) return ["Partial", "pill-partial"];
         return ["Complete", "pill-done"];
@@ -253,7 +270,8 @@
       window.addEventListener("beforeunload", event => {
         if (unsavedCount() > 0) { event.preventDefault(); event.returnValue = ""; }
       });
-      function requestStatus(p) {
+      function requestStatus(p, req) {
+        if (req && req.short_closed_at) return "Closed (Short)";
         if (!p || p.total === 0) return "No items";
         if (p.done === p.total) return "Complete";
         return p.started ? "Partial" : "Not issued";
@@ -282,21 +300,25 @@
         const previous = requestSelect.value;
         requestSelect.replaceChildren();
         const visible = approvedRequests.filter(r =>
-          showCompleted.checked || requestStatus(progress.get(r.id)) !== "Complete" || r.id === previous);
+          showCompleted.checked || !["Complete", "Closed (Short)"].includes(requestStatus(progress.get(r.id), r)) || r.id === previous);
         const placeholder = el("option", visible.length ? "-- Choose approved request --" : "No outstanding requests");
         placeholder.value = "";
         requestSelect.append(placeholder);
         visible.forEach(request => {
           const p = progress.get(request.id);
           const label = [request.request_id, request.staff_id, request.request_date].filter(Boolean).join(" | ");
-          const option = el("option", `${label}  —  ${requestStatus(p)} (${p ? p.done : 0}/${p ? p.total : 0})`);
+          const option = el("option", `${label}  —  ${requestStatus(p, request)} (${p ? p.done : 0}/${p ? p.total : 0})`);
           option.value = request.id;
           requestSelect.append(option);
         });
         if (visible.some(r => r.id === previous)) requestSelect.value = previous;
         requestSelect.disabled = false;
         const counts = { "Not issued": 0, "Partial": 0, "Complete": 0 };
-        approvedRequests.forEach(r => { const st = requestStatus(progress.get(r.id)); if (st in counts) counts[st] += 1; });
+        approvedRequests.forEach(r => {
+          let st = requestStatus(progress.get(r.id), r);
+          if (st === "Closed (Short)") st = "Complete";
+          if (st in counts) counts[st] += 1;
+        });
         document.getElementById("statWaiting").textContent = counts["Not issued"];
         document.getElementById("statPartial").textContent = counts["Partial"];
         document.getElementById("statDone").textContent = counts["Complete"];
@@ -305,10 +327,15 @@
       }
 
       async function loadRequests() {
-        const { data, error } = await db.from("requests")
-          .select("id,request_id,request_date,staff_id,product_model,production_quantity,remarks,status")
+        const query = columns => db.from("requests")
+          .select(columns)
           .eq("status", "Approved")
           .order("created_at", { ascending: false });
+        const base = "id,request_id,request_date,staff_id,product_model,production_quantity,remarks,status";
+        // short_* columns come from sql/008; fall back if not added yet.
+        let { data, error } = await query(base + ",short_closed_at,short_reason");
+        shortSupported = !error;
+        if (error) ({ data, error } = await query(base));
         if (error) throw new Error("Could not load approved requests: " + error.message);
         approvedRequests = data || [];
         await loadProgress(approvedRequests.map(r => r.id));
@@ -326,29 +353,104 @@
 
       function renderFooter(summary, footer) {
         const rows = current.rows;
+        const req = approvedRequests.find(r => r.id === current.requestUuid) || {};
         const done = rows.filter(r => Number(r.issued_quantity) >= Number(r.requested_quantity)).length;
         summary.text.textContent = `${done} of ${rows.length} items fully issued`;
         summary.pct.textContent = rows.length ? Math.round(done / rows.length * 100) + "%" : "0%";
         summary.fill.style.width = rows.length ? (done / rows.length * 100) + "%" : "0";
         const started = rows.some(r => Number(r.issued_quantity) > 0);
-        const [label, cls] = done === rows.length ? ["Complete", "pill-done"] : started ? ["Partial", "pill-partial"] : ["Not issued", "pill-none"];
+        const [label, cls] = current.closed ? ["Closed – Short", "pill-short"]
+          : done === rows.length ? ["Complete", "pill-done"]
+          : started ? ["Partial", "pill-partial"] : ["Not issued", "pill-none"];
         summary.pill.textContent = label;
         summary.pill.className = "pill " + cls;
         footer.replaceChildren();
+
+        const receiptLink = () => {
+          const link = el("a", "Send Email Receipt →", "receipt-link");
+          link.href = "receipt.html?request=" + encodeURIComponent(current.requestUuid);
+          return link;
+        };
+
+        if (current.closed) {
+          const banner = el("div", undefined, "short-banner");
+          const text = el("div");
+          const shortItems = rows.filter(r => Number(r.issued_quantity) < Number(r.requested_quantity)).length;
+          text.append(el("strong", "Closed – Short Issue"),
+                      el("span", `${shortItems} item(s) short · Reason: ${req.short_reason || "-"}`));
+          banner.append(text, receiptLink());
+          footer.append(banner);
+          return;
+        }
+
         if (rows.length && done === rows.length) {
           const banner = el("div", undefined, "done-banner");
           const text = el("div");
           text.append(el("strong", "All items fully issued"), el("span", "Send the email receipt so Production has a record."));
-          banner.append(text);
-          const link = el("a", "Send Email Receipt →", "receipt-link");
-          link.href = "receipt.html?request=" + encodeURIComponent(current.requestUuid);
-          banner.append(link);
+          banner.append(text, receiptLink());
           footer.append(banner);
+          return;
         }
+
+        if (!shortSupported || !rows.length) return;
+
+        // Close – Short Issue
+        const card = el("div", undefined, "short-card");
+        const row = el("div", undefined, "row");
+        const text = el("div");
+        text.append(el("strong", "Can't supply the remaining quantity?"),
+                    el("span", "Issue what is available and save, then close the request as short."));
+        const open = el("button", "Close – Short Issue", "btn-short"); open.type = "button";
+        row.append(text, open);
+        card.append(row);
+
+        const form = el("div", undefined, "short-form"); form.hidden = true;
+        const reason = el("select");
+        reason.setAttribute("aria-label", "Reason");
+        ["Out of stock", "Supplier delay", "Item discontinued", "Other"].forEach(r => {
+          const o = el("option", r); o.value = r; reason.append(o);
+        });
+        const note = el("input"); note.type = "text"; note.maxLength = 200;
+        note.placeholder = "Note (optional), e.g. balance expected next week";
+        note.setAttribute("aria-label", "Note");
+        const buttons = el("div", undefined, "buttons");
+        const cancel = el("button", "Cancel", "mini"); cancel.type = "button";
+        const confirmBtn = el("button", "Confirm Close", "btn-short solid"); confirmBtn.type = "button";
+        buttons.append(cancel, confirmBtn);
+        form.append(reason, note, buttons);
+        card.append(form);
+
+        open.addEventListener("click", () => { form.hidden = false; open.hidden = true; reason.focus(); });
+        cancel.addEventListener("click", () => { form.hidden = true; open.hidden = false; });
+        confirmBtn.addEventListener("click", async () => {
+          if (unsavedCount() > 0) {
+            notify("Save or undo your changes first, then close the request.", "error");
+            return;
+          }
+          const shortList = rows
+            .filter(r => Number(r.issued_quantity) < Number(r.requested_quantity))
+            .map(r => `• ${r.materials?.material_code || "item"}: issued ${formatQty(r.issued_quantity)} of ${formatQty(r.requested_quantity)} (short ${formatQty(Number(r.requested_quantity) - Number(r.issued_quantity))})`)
+            .join("\n");
+          const fullReason = reason.value + (note.value.trim() ? " — " + note.value.trim() : "");
+          if (!confirm(`Close ${req.request_id} as SHORT?\n\n${shortList}\n\nReason: ${fullReason}\n\nIssued quantities cannot be changed after this.`)) return;
+          confirmBtn.disabled = true; cancel.disabled = true;
+          notify("Closing request...");
+          const { error } = await db.rpc("close_request_short", { p_request_uuid: current.requestUuid, p_reason: fullReason });
+          confirmBtn.disabled = false; cancel.disabled = false;
+          if (error) { notify("Could not close request: " + error.message, "error"); return; }
+          req.short_closed_at = new Date().toISOString();
+          req.short_reason = fullReason;
+          fillSelect();
+          await loadDetails();
+          notify(`${req.request_id} closed as short. You can now send the email receipt.`, "success");
+        });
+
+        footer.append(card);
       }
 
       async function loadDetails() {
         details.replaceChildren();
+        current.closed = false;
         current.rows = [];
         current.inputs.clear();
         current.requestUuid = requestSelect.value;
@@ -379,6 +481,7 @@
 
         current.rows = data;
         const req = approvedRequests.find(r => r.id === requestUuid) || {};
+        current.closed = !!req.short_closed_at;
 
         // Request card: title, status and progress
         const reqCard = el("div", undefined, "card");
@@ -476,6 +579,7 @@
           const tr = el("tr");
           tr.append(el("td", index + 1, "idx"), matCell, reqCell, recCell, issueCell, statusCell, actionCell);
           tbody.append(tr);
+          if (current.closed) { input.disabled = true; full.hidden = true; }
           current.inputs.set(item.id, { input, pill, item, required, minQty, group, rowFill });
         });
         table.append(tbody); wrapper.append(table);
@@ -543,10 +647,13 @@
         unsaved.hidden = true;
         const actionBar = el("div", undefined, "action-bar");
         actionBar.append(unsaved, actions);
+        if (current.closed) actionBar.hidden = true;
         itemsCard.append(wrapper, actionBar);
         details.append(itemsCard, footer);
         renderFooter(summary, footer);
-        notify("Enter the quantity issued for each item, then press Save Changes.");
+        notify(current.closed
+          ? "This request was closed short. Quantities are locked."
+          : "Enter the quantity issued for each item, then press Save Changes.");
       }
 
       // ---------- start ----------

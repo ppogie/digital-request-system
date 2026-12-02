@@ -38,7 +38,7 @@
     @media (max-width: 650px) { .meta { grid-template-columns: 1fr; } .card { padding: 18px; } }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202h">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202m">
 
 </head>
 <body>
@@ -92,7 +92,7 @@
           <table>
             <thead><tr>
               <th>Material Code</th><th>Material Name</th><th>Unit</th>
-              <th>Required Qty</th><th>Issued Qty</th>
+              <th>Required Qty</th><th>Issued Qty</th><th>Short</th>
             </tr></thead>
             <tbody id="receiptRows"></tbody>
           </table>
@@ -128,10 +128,14 @@
       sendBtn.disabled = true;
       receipt.style.display = "none";
       info("Loading approved requests...");
-      const { data, error } = await client.from("requests")
-        .select("id,request_id,request_date,staff_id,product_model,production_quantity,status")
+      const query = columns => client.from("requests")
+        .select(columns)
         .eq("status", "Approved")
         .order("request_date", { ascending: false });
+      const base = "id,request_id,request_date,staff_id,product_model,production_quantity,status";
+      // short_* columns come from sql/008; fall back if not added yet.
+      let { data, error } = await query(base + ",short_closed_at,short_reason");
+      if (error) ({ data, error } = await query(base));
       if (error) throw error;
       approved = data || [];
       select.replaceChildren();
@@ -179,7 +183,8 @@
       for (const d of sorted) {
         const m = map.get(d.material_id);
         const row = document.createElement("tr");
-        const columns = [m?.material_code || "Unknown", m?.material_name || "Unknown", m?.unit || "", qty(d.requested_quantity), qty(d.issued_quantity)];
+        const shortQty = Math.max(0, Number(d.requested_quantity) - Number(d.issued_quantity || 0));
+        const columns = [m?.material_code || "Unknown", m?.material_name || "Unknown", m?.unit || "", qty(d.requested_quantity), qty(d.issued_quantity), shortQty ? qty(shortQty) : "-"];
         columns.forEach((value, index) => {
           const cell = document.createElement("td");
           cell.textContent = value;
@@ -190,7 +195,10 @@
       }
       const issuedCount = details.filter(d => Number(d.issued_quantity) > 0).length;
       const fullyIssued = details.every(d => Number(d.issued_quantity) >= Number(d.requested_quantity));
-      const status = fullyIssued ? "Fully issued" : issuedCount > 0 ? "Partially issued" : "Not issued";
+      const closedShort = !!request.short_closed_at;
+      const status = fullyIssued ? "Fully issued"
+        : closedShort ? `Closed – Short Issue (${request.short_reason || "no reason"})`
+        : issuedCount > 0 ? "Partially issued" : "Not issued";
       setText("outRequestId", request.request_id);
       setText("outDate", request.request_date);
       setText("outModel", request.product_model || "-");
@@ -201,10 +209,10 @@
       setText("outBy", currentUser.email || currentUser.id);
       receipt.style.display = "block";
       sendBtn.disabled = true;
-      if (!fullyIssued) {
+      if (!fullyIssued && !closedShort) {
         info(issuedCount === 0
           ? "No material issued yet. Save all Issued Quantities in Material Issuing first."
-          : "Issuing is incomplete. Complete every material before sending the receipt.");
+          : "Issuing is incomplete. Complete every material, or close the request as short in Material Issuing, before sending the receipt.");
         return;
       }
       const { data: emailRecord, error: recordError } = await client
@@ -221,7 +229,9 @@
         sendBtn.disabled = false;
         info(emailRecord?.email_status === "Failed"
           ? "Previous send failed. Check Resend logs before trying again."
-          : "All materials issued. Review the quantities, then click Send Receipt via Email.");
+          : closedShort
+            ? "Request closed short. Review the quantities (Short column), then click Send Receipt via Email."
+            : "All materials issued. Review the quantities, then click Send Receipt via Email.");
       }
     }
 
