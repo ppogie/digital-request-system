@@ -59,11 +59,13 @@ function qty(value) {
 function buildHtml(request, items, logisticEmail) {
   const rows = items.map((d, i) => {
     const m = d.materials || {};
+    const short = Math.max(0, Number(d.requested_quantity) - Number(d.issued_quantity || 0));
     return `<tr>
       <td style="padding:8px;border-bottom:1px solid #e5e7eb">${i + 1}</td>
       <td style="padding:8px;border-bottom:1px solid #e5e7eb"><b>${esc(m.material_code)}</b><br><span style="color:#64748b">${esc(m.material_name)}</span></td>
       <td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${qty(d.requested_quantity)} ${esc(m.unit)}</td>
       <td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${qty(d.issued_quantity)} ${esc(m.unit)}</td>
+      <td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right;color:${short ? "#be123c" : "#94a3b8"}">${short ? qty(short) + " " + esc(m.unit) : "-"}</td>
     </tr>`;
   }).join("");
 
@@ -82,12 +84,13 @@ function buildHtml(request, items, logisticEmail) {
         <tr><td style="color:#64748b">Requested By (Staff)</td><td>${esc(request.staff_id)}</td></tr>
         ${request.remarks ? `<tr><td style="color:#64748b">Remarks</td><td>${esc(request.remarks)}</td></tr>` : ""}
         <tr><td style="color:#64748b">Issued By (Logistic)</td><td>${esc(logisticEmail)}</td></tr>
+        ${request.short_closed_at ? `<tr><td style="color:#be123c">Status</td><td style="color:#be123c"><b>Closed – Short Issue</b> (${esc(request.short_reason || "-")})</td></tr>` : ""}
         <tr><td style="color:#64748b">Generated At</td><td>${esc(generated)}</td></tr>
       </table>
       <table style="width:100%;border-collapse:collapse;font-size:14px">
         <thead><tr style="background:#f8fafc;color:#475569;text-align:left">
           <th style="padding:8px">#</th><th style="padding:8px">Material</th>
-          <th style="padding:8px;text-align:right">Requested</th><th style="padding:8px;text-align:right">Issued</th>
+          <th style="padding:8px;text-align:right">Requested</th><th style="padding:8px;text-align:right">Issued</th><th style="padding:8px;text-align:right">Short</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
@@ -123,7 +126,7 @@ Deno.serve(async (req) => {
   if (!requestId) return reply(400, false, "request_id is required.");
 
   const { data: request, error: requestError } = await admin.from("requests")
-    .select("id,request_id,request_date,staff_id,remarks,status,requested_by")
+    .select("*")
     .eq("request_id", requestId).maybeSingle();
   if (requestError) return reply(500, false, "Could not read request: " + requestError.message);
   if (!request) return reply(404, false, `Request ${requestId} not found.`);
@@ -134,8 +137,10 @@ Deno.serve(async (req) => {
     .eq("request_uuid", request.id);
   if (itemsError) return reply(500, false, "Could not read items: " + itemsError.message);
   if (!items?.length) return reply(409, false, "This request has no material items.");
-  if (!items.every((d) => Number(d.issued_quantity) >= Number(d.requested_quantity))) {
-    return reply(409, false, "Issuing is incomplete. Complete every material before sending the receipt.");
+  const fullyIssued = items.every((d) => Number(d.issued_quantity) >= Number(d.requested_quantity));
+  const closedShort = !!request.short_closed_at;   // column from sql/008
+  if (!fullyIssued && !closedShort) {
+    return reply(409, false, "Issuing is incomplete. Complete every material, or close the request as short, before sending the receipt.");
   }
   items.sort((a, b) => String(a.materials?.material_code || "").localeCompare(String(b.materials?.material_code || "")));
 
@@ -183,7 +188,7 @@ Deno.serve(async (req) => {
           from,
           to: finalTo,
           cc: cc.length ? cc : undefined,
-          subject: `Material Issuing Receipt — ${request.request_id}`,
+          subject: `Material Issuing Receipt — ${request.request_id}${closedShort ? " (SHORT)" : ""}`,
           html: buildHtml(request, items, caller.email || ""),
         }),
       });
