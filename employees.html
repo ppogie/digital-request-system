@@ -226,36 +226,6 @@ body {
     Dashboard
   </a>
 
-  <!-- STAFF ONLY -->
-
-  <a href="index.html#request"
-     id="staffRequestNav" hidden>
-    Create Request
-  </a>
-
-  <a href="index.html#history">
-    Request History
-  </a>
-
-  <!-- LOGISTIC ONLY -->
-
-  <a href="logistic.html"
-     class="logistic-only" hidden>
-    Logistic Approval
-  </a>
-
-  <a href="issuing.html"
-     class="logistic-only" hidden>
-    Material Issuing
-  </a>
-
-  <a href="receipt.html"
-     class="logistic-only" hidden>
-    Email Receipt
-  </a>
-
-  <!-- EMPLOYEE MANAGEMENT -->
-
   <a href="employees.html" class="active">
     Employee Management
   </a>
@@ -270,7 +240,7 @@ body {
     <div>
       <h1>Employee Management</h1>
       <p class="em-muted">
-        Manage Logistic and Production employees
+        Admin only — manage Logistic and Production employees
       </p>
       <p class="em-muted" id="roleInfo">
         Checking login...
@@ -437,26 +407,20 @@ async function init() {
   }
 
  
-canManage = profile.role === "Logistic";
-
-// Show Logistic menus only for Logistic users
-document.querySelectorAll(".logistic-only")
-  .forEach(link => {
-    link.hidden = !canManage;
-  });
-
-// Show Create Request only for Staff users
-const staffRequestNav =
-  document.getElementById("staffRequestNav");
-
-if (staffRequestNav) {
-  staffRequestNav.hidden = canManage;
-}
+canManage = profile.role === "Admin";
 
 // Display login role
 el("roleInfo").textContent =
   `${user.email} | Role: ${profile.role}`;
 
+// Employee Management is for the Admin account only.
+if (!canManage) {
+  document.querySelectorAll(".em-stats, .em-card, .em-toolbar")
+    .forEach(node => { node.hidden = true; });
+  el("addBtn").hidden = true;
+  showMessage("Access denied. Employee Management is for the Admin account only.", true);
+  return;
+}
 
   el("addBtn").hidden = !canManage;
 
