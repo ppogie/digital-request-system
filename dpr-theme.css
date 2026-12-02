@@ -278,3 +278,399 @@ button:focus-visible {
 .meta div {
   border-color: var(--dpr-border) !important;
 }
+
+
+/* =====================================================================
+   DPR DESIGN V2  —  shared look for every page
+   (same style as the Material Issuing page)
+   Loaded last, so it overrides the older page styles above.
+   ===================================================================== */
+
+:root {
+  --v2-bg: #0b1120;
+  --v2-sidebar: #0d1527;
+  --v2-card: #131d30;
+  --v2-card-2: #0f1828;
+  --v2-field: #0c1524;
+  --v2-border: #24324a;
+  --v2-border-soft: #1c2840;
+  --v2-text: #f1f5f9;
+  --v2-muted: #8fa1b9;
+  --v2-accent: #2dd4bf;
+  --v2-accent-ink: #042f2a;
+  --v2-amber: #fbbf24;
+  --v2-sky: #7dd3fc;
+  --v2-green: #34d399;
+  --v2-red: #fda4af;
+  --v2-radius: 14px;
+  --v2-font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+
+  /* keep older variable names in step */
+  --dpr-bg: var(--v2-bg);
+  --dpr-sidebar: var(--v2-sidebar);
+  --dpr-card: var(--v2-card);
+  --dpr-field: var(--v2-field);
+  --dpr-border: var(--v2-border);
+  --dpr-text: var(--v2-text);
+  --dpr-muted: var(--v2-muted);
+  --dpr-accent: var(--v2-accent);
+}
+
+/* ---------- Base ---------- */
+
+html, body {
+  background: var(--v2-bg) !important;
+  color: var(--v2-text) !important;
+  font-family: var(--v2-font) !important;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 { letter-spacing: -0.01em; }
+
+main h1, .page-heading h1, .page-header h1, .em-header h1, .topbar h1 {
+  font-size: 26px !important;
+  font-weight: 700 !important;
+  color: var(--v2-text) !important;
+}
+
+.muted, .subtitle, .subheading, .note, .card-description, .small-note,
+.em-muted, .account-info, #accountInfo, .card-header p, .dpr-items-hint {
+  color: var(--v2-muted) !important;
+}
+
+/* ---------- Sidebars (Dashboard, Receiving, Return, Employees) ---------- */
+
+.sidebar, .em-sidebar {
+  background: var(--v2-sidebar) !important;
+  border-right: 1px solid var(--v2-border-soft) !important;
+}
+
+.sidebar .brand, .em-sidebar > h2 {
+  position: relative;
+}
+
+.sidebar .brand::before, .em-sidebar::before {
+  content: "DPR";
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: 0 0 12px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #14b8a6, #0e7490);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: .02em;
+}
+
+.em-sidebar::before { margin-left: 10px; }
+
+.sidebar .brand h2, .em-sidebar h2 {
+  font-size: 16px !important;
+  color: var(--v2-text) !important;
+}
+
+.sidebar .brand p, .em-sidebar p { color: var(--v2-muted) !important; }
+
+.sidebar-nav a, .side-menu a, .em-nav a, .side-nav a {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px !important;
+  min-height: 0 !important;
+  border: 1px solid transparent !important;
+  border-left-width: 1px !important;
+  border-radius: 10px !important;
+  color: var(--v2-muted) !important;
+  font-size: 14px !important;
+  font-weight: 500;
+  background: transparent !important;
+  text-decoration: none !important;
+  transition: background .15s ease, color .15s ease;
+}
+
+.sidebar-nav a:hover, .side-menu a:hover, .em-nav a:hover, .side-nav a:hover {
+  background: #18243a !important;
+  color: var(--v2-text) !important;
+}
+
+.sidebar-nav a.active, .side-menu a.active, .em-nav a.active, .side-nav a.active,
+.sidebar-nav a[aria-current="page"] {
+  background: rgba(45, 212, 191, .1) !important;
+  border-color: rgba(45, 212, 191, .25) !important;
+  color: var(--v2-accent) !important;
+}
+
+.logout-btn, .logout-button, #logoutButton, #logout {
+  background: transparent !important;
+  border: 1px solid var(--v2-border) !important;
+  color: var(--v2-red) !important;
+  border-radius: 10px !important;
+}
+
+.logout-btn:hover, .logout-button:hover, #logoutButton:hover, #logout:hover {
+  background: rgba(253, 164, 175, .08) !important;
+}
+
+/* Top bar of the dashboard */
+.topbar {
+  background: rgba(11, 17, 32, .92) !important;
+  border-bottom: 1px solid var(--v2-border-soft) !important;
+  backdrop-filter: blur(8px);
+}
+
+/* ---------- Cards ---------- */
+
+.card, .content-card, .em-card, .dpr-card, .notice-card, #authNotice, #receipt,
+.login-box, .stat-card, .quick-card,
+main > section:not(.stats-grid):not(#dashboard) {
+  background: var(--v2-card) !important;
+  border: 1px solid var(--v2-border-soft) !important;
+  border-radius: var(--v2-radius) !important;
+  box-shadow: none !important;
+  color: var(--v2-text) !important;
+}
+
+.quick-card:hover, .dpr-card:hover {
+  border-color: rgba(45, 212, 191, .35) !important;
+}
+
+/* Stat tiles */
+.stat, .em-stat, .dpr-stat, .stat-card {
+  background: var(--v2-card) !important;
+  border: 1px solid var(--v2-border-soft) !important;
+  border-radius: var(--v2-radius) !important;
+}
+
+.stat-value, .dpr-stat .number, .em-stat strong, .stat-card .number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700 !important;
+}
+
+.stat-label, .dpr-stat .label, .em-stat span { color: var(--v2-muted) !important; }
+
+/* ---------- Forms ---------- */
+
+label { color: var(--v2-muted) !important; font-weight: 600; font-size: 13px; }
+
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  background: var(--v2-field) !important;
+  color: var(--v2-text) !important;
+  border: 1px solid var(--v2-border) !important;
+  border-radius: 10px !important;
+  font-family: var(--v2-font) !important;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none !important;
+  border-color: var(--v2-accent) !important;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, .18) !important;
+}
+
+input[type=checkbox], input[type=radio] { accent-color: var(--v2-accent); }
+
+input::placeholder, textarea::placeholder { color: #5f7089 !important; }
+
+/* ---------- Buttons ---------- */
+
+button, .btn, .primary-btn, .link { font-family: var(--v2-font) !important; }
+
+.primary, .primary-btn, .btn-primary, .save, .em-btn:not(.secondary),
+#loginButton, #submitRequest, #sendBtn, button[type=submit]:not(.secondary) {
+  background: var(--v2-accent) !important;
+  color: var(--v2-accent-ink) !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+}
+
+.primary:hover:not(:disabled), .primary-btn:hover:not(:disabled), .btn-primary:hover:not(:disabled),
+.save:hover:not(:disabled), #submitRequest:hover:not(:disabled), #sendBtn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.secondary, .btn-secondary, .refresh, .em-btn.secondary, .view, .mini, .dpr-add-btn, .link.secondary {
+  background: #18243a !important;
+  color: var(--v2-text) !important;
+  border: 1px solid var(--v2-border) !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+}
+
+.secondary:hover:not(:disabled), .btn-secondary:hover:not(:disabled), .refresh:hover:not(:disabled),
+.view:hover, .dpr-add-btn:hover:not(:disabled) {
+  border-color: var(--v2-accent) !important;
+  color: var(--v2-accent) !important;
+}
+
+.approve { background: #059669 !important; color: #fff !important; border-radius: 10px !important; border: 0 !important; }
+.reject { background: transparent !important; color: var(--v2-red) !important; border: 1px solid #6f2b37 !important; border-radius: 10px !important; }
+.reject:hover { background: rgba(253, 164, 175, .08) !important; }
+
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- Tables ---------- */
+
+.table-wrap, .table-container, .table-wrapper, .em-table-wrap, .dpr-history-wrap, .dpr-items-table-wrap {
+  border: 1px solid var(--v2-border-soft) !important;
+  border-radius: 12px !important;
+  overflow-x: auto;
+  background: var(--v2-card) !important;
+}
+
+table { background: transparent !important; border-collapse: collapse !important; }
+
+th {
+  background: var(--v2-card-2) !important;
+  color: var(--v2-muted) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  border-color: var(--v2-border-soft) !important;
+  white-space: nowrap;
+}
+
+td {
+  background: transparent !important;
+  color: #d5dde8 !important;
+  border-color: var(--v2-border-soft) !important;
+}
+
+tbody tr:hover td { background: rgba(255, 255, 255, .02) !important; }
+
+/* ---------- Status pills ---------- */
+
+.badge, .dpr-pill, .status-pill, .pill {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  border: 0 !important;
+}
+
+.badge::before, .dpr-pill::before, .status-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge.pending, .dpr-pill.pending, .status-pill.pending { background: rgba(251, 191, 36, .12) !important; color: var(--v2-amber) !important; }
+.badge.approved, .dpr-pill.approved, .status-pill.approved,
+.badge.accepted, .dpr-pill.accepted { background: rgba(52, 211, 153, .12) !important; color: var(--v2-green) !important; }
+.badge.rejected, .dpr-pill.rejected, .status-pill.rejected { background: rgba(253, 164, 175, .12) !important; color: var(--v2-red) !important; }
+
+/* ---------- Messages ---------- */
+
+.message, .dpr-alert {
+  background: #102536 !important;
+  border: 1px solid #1e4560 !important;
+  color: #bfe6f0 !important;
+  border-radius: 10px !important;
+}
+
+.message.error, .dpr-alert.error {
+  background: #3a1d24 !important;
+  border-color: #6f2b37 !important;
+  color: var(--v2-red) !important;
+}
+
+#message.error, #status[data-kind="error"], .error { color: var(--v2-red) !important; }
+#message.success, #status[data-kind="success"], .success { color: #6ee7b7 !important; }
+
+/* ---------- Role badges ---------- */
+
+.role-badge, .role-tag {
+  background: rgba(45, 212, 191, .1) !important;
+  border: 1px solid rgba(45, 212, 191, .25) !important;
+  color: var(--v2-accent) !important;
+  border-radius: 999px !important;
+}
+
+/* ---------- Top bar for header pages (Approval, Receipt) ---------- */
+
+.v2-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px max(20px, calc((100vw - 1120px) / 2)) !important;
+  background: rgba(11, 17, 32, .92) !important;
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--v2-border-soft);
+  color: var(--v2-text) !important;
+}
+
+.v2-brand { display: flex; align-items: center; gap: 12px; }
+.v2-brand-mark { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #14b8a6, #0e7490); color: #fff; font-weight: 800; font-size: 13px; }
+.v2-topbar h1 { margin: 0 !important; font-size: 16px !important; }
+.v2-topbar p { margin: 0 !important; font-size: 12px; color: var(--v2-muted) !important; opacity: 1 !important; }
+.v2-nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 !important; }
+.v2-nav a, .v2-nav button {
+  padding: 8px 14px !important;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: none !important;
+  color: var(--v2-muted) !important;
+  font-size: 14px;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+.v2-nav a:hover, .v2-nav button:hover { color: var(--v2-text) !important; background: #18243a !important; }
+.v2-nav .current { color: var(--v2-accent) !important; background: rgba(45, 212, 191, .1) !important; border-color: rgba(45, 212, 191, .25) !important; }
+.v2-nav #logout { color: var(--v2-red) !important; }
+
+.v2-page-head { margin-bottom: 20px; }
+.v2-page-head h2 { margin: 0 !important; font-size: 26px !important; }
+.v2-page-head p { margin: 6px 0 0 !important; color: var(--v2-muted) !important; }
+
+@media (max-width: 760px) {
+  .v2-topbar { position: static; padding: 12px 16px !important; }
+  .v2-nav a, .v2-nav button { padding: 6px 10px !important; font-size: 13px; }
+}
+
+/* ---------- Login page ---------- */
+
+body > main.card {
+  max-width: 420px;
+  padding: 34px !important;
+}
+
+body > main.card::before {
+  content: "DPR";
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #14b8a6, #0e7490);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.dashboard-link {
+  background: #18243a !important;
+  color: var(--v2-text) !important;
+  border: 1px solid var(--v2-border) !important;
+}
+
+/* ---------- Phone tweaks ---------- */
+@media (max-width: 600px) {
+  .dpr-stats, .stats, .em-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .dpr-stat, .stat, .em-stat { padding: 14px !important; min-height: 0 !important; }
+  .dpr-stat .number, .stat-value, .em-stat strong { font-size: 24px !important; }
+}
