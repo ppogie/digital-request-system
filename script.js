@@ -287,9 +287,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           "Older requests made by another account are not included."
         : role === "Logistic"
           ? "Showing records accessible to the Logistic account."
-          : role === "Admin"
-            ? "Admin account: manage employees. Request KPIs are not shown."
-            : "Staff access is limited to the basic dashboard."
+          : "Staff access is limited to the basic dashboard."
     );
 
     updateActiveMenu();
@@ -477,7 +475,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function loadRequests() {
-    if (role === "Staff" || role === "Admin") {
+    if (role === "Staff") {
       [
         "pendingCount",
         "approvedCount",
@@ -546,7 +544,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ==========================================
 
   async function loadReceivingCount() {
-    if (role === "Staff" || role === "Admin") {
+    if (role === "Staff") {
       setText("receivedCount", "—");
       return;
     }
@@ -610,7 +608,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function loadReturnCounts() {
-    if (role === "Staff" || role === "Admin") {
+    if (role === "Staff") {
       setText("returnPendingCount", "—");
       setText("returnAcceptedCount", "—");
       return;
@@ -1164,7 +1162,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       role = profile?.role;
 
-      if (!["Staff", "Production", "Logistic", "Admin"]
+      if (!["Staff", "Production", "Logistic"]
         .includes(role)) {
         throw new Error(
           "Your account does not have a valid role."

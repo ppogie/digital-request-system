@@ -27,7 +27,7 @@ begin
   -- Only signed-in users with a working role may look names up.
   if not exists (
     select 1 from public.profiles
-    where id = auth.uid() and role in ('Production', 'Logistic', 'Admin')
+    where id = auth.uid() and role in ('Production', 'Logistic')
   ) then
     return;
   end if;
