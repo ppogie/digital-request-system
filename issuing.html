@@ -206,12 +206,13 @@
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
+<script src="config.js?v=1"></script>
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
       "use strict";
-      const PROJECT_URL = "https://swyzpswrncaghdfnphhc.supabase.co";
-      const PUBLISHABLE_KEY = "sb_publishable_Rek9NATddqXIwNN0UQ6cUw_Iuh5aRoE";
+      const PROJECT_URL = window.DPR_CONFIG.supabaseUrl;
+      const PUBLISHABLE_KEY = window.DPR_CONFIG.supabaseKey;
       const message = document.getElementById("message");
       const app = document.getElementById("app");
       const requestSelect = document.getElementById("requestSelect");

@@ -48,7 +48,7 @@
     .count-chip { display: inline-block; min-width: 22px; padding: 2px 8px; border-radius: 999px; background: #243247; text-align: center; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202q">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202r">
 
 </head>
 <body>
@@ -110,13 +110,14 @@
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
+<script src="config.js?v=1"></script>
   <script>
     "use strict";
 
     // Project URL is public. Never use a secret/service_role key in this page.
-    const SUPABASE_URL = "https://swyzpswrncaghdfnphhc.supabase.co";
-    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Rek9NATddqXIwNN0UQ6cUw_Iuh5aRoE";
+    const SUPABASE_URL = window.DPR_CONFIG.supabaseUrl;
+    const SUPABASE_PUBLISHABLE_KEY = window.DPR_CONFIG.supabaseKey;
 
     const message = document.getElementById("message");
     const accountInfo = document.getElementById("accountInfo");
@@ -130,6 +131,7 @@
     let allRequests = [];
     const itemsByRequest = new Map();   // request uuid -> [detail rows]
     const openRows = new Set();          // request uuids with items shown
+    let decidedNames = new Map();        // user id -> "Name (ID)" (sql/009)
 
     function showMessage(text, isError = false) {
       message.textContent = text;
@@ -161,6 +163,11 @@
       box.appendChild(title);
 
       const extra = [];
+      if (request.decided_at) {
+        const who = decidedNames.get(request.decided_by) || "-";
+        const when = new Date(request.decided_at).toLocaleString("en-MY");
+        extra.push(`${request.status} by ${who} on ${when}`);
+      }
       if (request.product_model) extra.push("Product Model: " + request.product_model);
       if (request.production_quantity != null) extra.push("Production Qty: " + request.production_quantity);
       if (request.remarks) extra.push("Remarks: " + request.remarks);
@@ -308,13 +315,24 @@
       showMessage("Loading requests...");
       refreshButton.disabled = true;
       try {
-        const { data, error } = await db
+        const query = columns => db
           .from("requests")
-          .select("id, request_id, request_date, staff_id, product_model, production_quantity, remarks, status")
+          .select(columns)
           .order("created_at", { ascending: false })
           .limit(1000);
+        const base = "id, request_id, request_date, staff_id, product_model, production_quantity, remarks, status";
+        // decided_by / decided_at come from sql/012; fall back if not added yet.
+        let { data, error } = await query(base + ", decided_by, decided_at");
+        if (error) ({ data, error } = await query(base));
         if (error) throw error;
         allRequests = data || [];
+
+        decidedNames = new Map();
+        const deciders = [...new Set(allRequests.map(r => r.decided_by).filter(Boolean))];
+        if (deciders.length) {
+          const { data: names, error: nameError } = await db.rpc("user_display_names", { p_ids: deciders });
+          if (!nameError) (names || []).forEach(n => decidedNames.set(n.user_id, n.display_name));
+        }
         await loadItems(allRequests.map(r => r.id));
         renderRequests();
       } catch (error) {

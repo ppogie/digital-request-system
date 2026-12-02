@@ -26,7 +26,7 @@
     [hidden] { display: none !important; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202q">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202r">
 
 </head>
 <body>
@@ -55,13 +55,14 @@
   </main>
 
   <!-- Browser-compatible Supabase library -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
+<script src="config.js?v=1"></script>
   <script>
     "use strict";
 
     // IMPORTANT: Only use the PUBLISHABLE key. Never use sb_secret_ / service_role.
-    const SUPABASE_URL = "https://swyzpswrncaghdfnphhc.supabase.co";
-    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Rek9NATddqXIwNN0UQ6cUw_Iuh5aRoE";
+    const SUPABASE_URL = window.DPR_CONFIG.supabaseUrl;
+    const SUPABASE_PUBLISHABLE_KEY = window.DPR_CONFIG.supabaseKey;
 
     const el = {
       form: document.getElementById("loginForm"),
