@@ -418,7 +418,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="dpr-theme.css?v=20261202o">
+  <link rel="stylesheet" href="dpr-theme.css?v=20261202p">
 </head>
 
 <body>
@@ -1099,7 +1099,7 @@
 
       showMessage(
         "Material receiving confirmed successfully! " +
-        "Receipt Reference: " + data,
+        "Receipt Reference: RCV-" + String(data || "").replace(/-/g, "").slice(0, 8).toUpperCase(),
         "success"
       );
 

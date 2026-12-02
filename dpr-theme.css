@@ -674,3 +674,9 @@ body > main.card::before {
   .dpr-stat, .stat, .em-stat { padding: 14px !important; min-height: 0 !important; }
   .dpr-stat .number, .stat-value, .em-stat strong { font-size: 24px !important; }
 }
+
+/* ---------- Keep hidden things hidden ----------
+   Some rules above force "display" with !important (e.g. sidebar links).
+   This stronger rule makes sure anything marked hidden (like menu links
+   for another role) never shows. Keep it at the very end of the file. */
+html body [hidden] { display: none !important; }
