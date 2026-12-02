@@ -645,7 +645,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function materialLabel(material) {
     const unit = material.unit ? ` (${material.unit})` : "";
-    return `${material.material_code} — ${material.material_name}${unit}`;
+    const supplier = material.supplier ? ` · ${material.supplier}` : "";
+    return `${material.material_code} — ${material.material_name}${unit}${supplier}`;
   }
 
   function formatQty(value) {
@@ -686,11 +687,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!search || !list) return;
 
     try {
-      const { data, error } = await db
+      const query = columns => db
         .from("materials")
-        .select("material_id,material_code,material_name,unit")
+        .select(columns)
         .order("material_code", { ascending: true })
         .limit(5000);
+
+      // Supplier column comes from sql/005; fall back if not added yet.
+      let { data, error } = await query("material_id,material_code,material_name,unit,supplier");
+      if (error) ({ data, error } = await query("material_id,material_code,material_name,unit"));
 
       if (error) throw error;
 
@@ -751,7 +756,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
-    ["#", "Code", "Material", "Quantity", "Unit", ""].forEach(title => {
+    ["#", "Code", "Material", "Supplier", "Quantity", "Unit", ""].forEach(title => {
       const th = document.createElement("th");
       th.textContent = title;
       head.appendChild(th);
@@ -770,6 +775,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       addCell(tr, index);
       addCell(tr, material.material_code);
       addCell(tr, material.material_name);
+      addCell(tr, material.supplier || "-");
 
       const qtyCell = document.createElement("td");
       const qtyInput = document.createElement("input");
