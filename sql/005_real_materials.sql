@@ -27,15 +27,11 @@ alter table public.materials
   add column if not exists line_code  text,
   add column if not exists std_qty    numeric;
 
-begin;
-
-create temporary table tmp_materials (
-  material_code text, material_name text, unit text,
-  supplier text, group_code text, line_code text, std_qty numeric
-) on commit drop;
-
-insert into tmp_materials (material_code, material_name, unit, supplier, group_code, line_code, std_qty) values
-  ('6-4414TV', '1407MM SIDE FLAT PP RETAINER LH', 'PCS', 'MASTRADA', 'T/SC', 'P1', 1.2),
+-- One single statement (no temporary table), so it works in the
+-- Supabase SQL Editor.
+with t (material_code, material_name, unit, supplier, group_code, line_code, std_qty) as (
+  values
+    ('6-4414TV'::text, '1407MM SIDE FLAT PP RETAINER LH'::text, 'PCS'::text, 'MASTRADA'::text, 'T/SC'::text, 'P1'::text, 1.2::numeric),
   ('6-4415TV', '1407MM SIDE FLAT PP RETAINER RH', 'PCS', 'MASTRADA', 'T/SC', 'P1', 1.2),
   ('6-4413TV', '1492MM FRONT J RETAINER (FATBOY) STD', 'PCS', 'MASTRADA', 'T/SC', 'P1', 2),
   ('6-4412TV', '1395MM FRONT J RETAINER (FATBOY) SB', 'PCS', 'MASTRADA', 'T/SC', 'P1', 2),
@@ -51,24 +47,24 @@ insert into tmp_materials (material_code, material_name, unit, supplier, group_c
   ('6-0538TV', 'DIE CUT FOAM FRONT RAIL LH WITH TAPE', 'PCS', 'WTEC', 'JL', 'P1', 0.201),
   ('6-0539TV', 'DIE CUT FOAM FRONT RAIL RH WITH TAPE', 'PCS', 'WTEC', 'JL', 'P1', 0.201),
   ('6-0540TV', 'FRONT SPONGE TAPE', 'PCS', 'WTEC', 'JL', 'P1', 0.176),
-  ('6-0541TV', 'DO-NUT SEAL FOAM', 'PCS', 'WTEC', 'JL', 'P1', 0.131);
-
-update public.materials m
-set material_name = t.material_name,
-    unit          = t.unit,
-    supplier      = t.supplier,
-    group_code    = t.group_code,
-    line_code     = t.line_code,
-    std_qty       = t.std_qty
-from tmp_materials t
-where m.material_code = t.material_code;
-
+  ('6-0541TV', 'DO-NUT SEAL FOAM', 'PCS', 'WTEC', 'JL', 'P1', 0.131)
+),
+updated as (
+  update public.materials m
+  set material_name = t.material_name,
+      unit          = t.unit,
+      supplier      = t.supplier,
+      group_code    = t.group_code,
+      line_code     = t.line_code,
+      std_qty       = t.std_qty
+  from t
+  where m.material_code = t.material_code
+  returning m.material_code
+)
 insert into public.materials (material_code, material_name, unit, supplier, group_code, line_code, std_qty)
 select t.material_code, t.material_name, t.unit, t.supplier, t.group_code, t.line_code, t.std_qty
-from tmp_materials t
+from t
 where not exists (select 1 from public.materials m where m.material_code = t.material_code);
-
-commit;
 
 -- Check
 select material_code, material_name, unit, supplier, group_code, line_code, std_qty
