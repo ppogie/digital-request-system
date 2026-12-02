@@ -426,6 +426,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       badge.textContent = status;
 
       statusCell.appendChild(badge);
+
+      if (item.short_closed_at) {
+        const shortBadge = document.createElement("span");
+        shortBadge.className = "dpr-pill rejected";
+        shortBadge.style.marginLeft = "6px";
+        shortBadge.textContent = "Closed – Short";
+        shortBadge.title = "Reason: " + (item.short_reason || "-");
+        statusCell.appendChild(shortBadge);
+      }
       tr.appendChild(statusCell);
       tbody.appendChild(tr);
     });
@@ -480,29 +489,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     setText("requestList", "Loading requests...");
 
     try {
-      let query = db
-        .from("requests")
-        .select(
-          "request_id,request_date,requested_by," +
-          "staff_id,product_model,production_quantity," +
-          "status,created_at"
-        )
-        .order("created_at", {
-          ascending: false
-        })
-        .limit(1000);
+      const baseColumns =
+        "request_id,request_date,requested_by," +
+        "staff_id,product_model,production_quantity," +
+        "status,created_at";
 
-      // Production can see own requests.
-      // Logistic reads requests allowed by RLS.
+      const buildQuery = columns => {
+        let query = db
+          .from("requests")
+          .select(columns)
+          .order("created_at", { ascending: false })
+          .limit(1000);
 
-      if (role === "Production") {
-        query = query.eq(
-          "requested_by",
-          user.id
-        );
-      }
+        // Production can see own requests.
+        // Logistic reads requests allowed by RLS.
+        if (role === "Production") {
+          query = query.eq("requested_by", user.id);
+        }
+        return query;
+      };
 
-      const { data, error } = await query;
+      // short_* columns come from sql/008; fall back if not added yet.
+      let { data, error } = await buildQuery(baseColumns + ",short_closed_at,short_reason");
+      if (error) ({ data, error } = await buildQuery(baseColumns));
 
       if (error) throw error;
 
