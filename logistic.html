@@ -45,28 +45,40 @@
     .items-box th { background: transparent; color: var(--dpr-muted, #94a3b8); font-weight: 600; }
     .items-box td, .items-box th { padding: 7px 8px; font-size: 13px; }
     .num { text-align: right; }
-    .topline a { margin-right: 12px; }
     .count-chip { display: inline-block; min-width: 22px; padding: 2px 8px; border-radius: 999px; background: #243247; text-align: center; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202e">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202f">
 
 </head>
 <body>
-  <header>
-    <h1>Digital Production Request</h1>
-    <p>Logistic Approval</p>
+  <header class="v2-topbar">
+    <div class="v2-brand">
+      <div class="v2-brand-mark" aria-hidden="true">DPR</div>
+      <div>
+        <h1>Digital Production Request</h1>
+        <p>Logistic</p>
+      </div>
+    </div>
+    <nav class="v2-nav" aria-label="Logistic pages">
+      <a href="index.html">Dashboard</a>
+      <a href="logistic.html" class="current" aria-current="page">Approval</a>
+      <a href="issuing.html">Material Issuing</a>
+      <a href="receipt.html">Email Receipt</a>
+    </nav>
   </header>
   <main>
+    <div class="v2-page-head">
+      <h2>Request Approval</h2>
+      <p>Review the materials requested, then approve or reject.</p>
+    </div>
     <div class="card">
       <div class="topline">
         <div>
-          <h2>Request Approval</h2>
+          <h2>Requests</h2>
           <p class="muted" id="accountInfo">Checking login...</p>
         </div>
         <div>
-          <a href="index.html">Dashboard</a>
-          <a href="issuing.html">Material Issuing</a>
           <button class="refresh" type="button" id="refreshButton" disabled>Refresh</button>
         </div>
       </div>

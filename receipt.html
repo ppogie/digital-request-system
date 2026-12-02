@@ -38,15 +38,30 @@
     @media (max-width: 650px) { .meta { grid-template-columns: 1fr; } .card { padding: 18px; } }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202e">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202f">
 
 </head>
 <body>
-  <header>
-    <h1>Digital Production Request</h1>
-    <p>Email Receipt — Paperless</p>
+  <header class="v2-topbar">
+    <div class="v2-brand">
+      <div class="v2-brand-mark" aria-hidden="true">DPR</div>
+      <div>
+        <h1>Digital Production Request</h1>
+        <p>Logistic</p>
+      </div>
+    </div>
+    <nav class="v2-nav" aria-label="Logistic pages">
+      <a href="index.html">Dashboard</a>
+      <a href="logistic.html">Approval</a>
+      <a href="issuing.html">Material Issuing</a>
+      <a href="receipt.html" class="current" aria-current="page">Email Receipt</a>
+    </nav>
   </header>
   <main>
+    <div class="v2-page-head">
+      <h2>Email Receipt</h2>
+      <p>Send a paperless receipt to Production once every material is fully issued.</p>
+    </div>
     <section class="card">
       <div class="tools">
         <div class="field">
