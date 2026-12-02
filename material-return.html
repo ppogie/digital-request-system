@@ -727,6 +727,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const el = id => document.getElementById(id);
 
   let db;
+  let currentUid = null;
   let role = null;
   let materials = [];
   let selectedMaterial = null;
@@ -814,6 +815,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       location.replace("login.html");
       return;
     }
+
+    currentUid = auth.user.id;
 
     const { data: profile, error: profileError } =
       await db.from("profiles")
@@ -1007,8 +1010,20 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         if (error) throw error;
 
+        // Show the neat number from sql/011 (e.g. RET-20261202-001).
+        let reference = String(data ?? "");
+        const { data: latest } = await db
+          .from("material_returns")
+          .select("return_ref,return_no")
+          .eq("submitted_by", currentUid)
+          .order("submitted_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latest?.return_ref) reference = latest.return_ref;
+        else if (latest?.return_no) reference = latest.return_no;
+
         notify(
-          `Material return submitted successfully. Reference: ${data}`
+          `Material return submitted successfully. Return No: ${reference}`
         );
 
         el("returnForm").reset();
@@ -1033,15 +1048,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   // =====================================
 
   async function loadHistory() {
-    const { data, error } = await db
+    const historyQuery = columns => db
       .from("material_returns")
-      .select(
-        "id,return_no,request_uuid,submitted_by," +
-        "submitted_at,status,remarks"
-      )
-      .order("submitted_at", {
-        ascending: false
-      });
+      .select(columns)
+      .order("submitted_at", { ascending: false });
+
+    const baseColumns =
+      "id,return_no,request_uuid,submitted_by," +
+      "submitted_at,status,remarks";
+
+    // return_ref comes from sql/011; fall back if not added yet.
+    let { data, error } = await historyQuery("return_ref," + baseColumns);
+    if (error) ({ data, error } = await historyQuery(baseColumns));
 
     if (error) {
       showTableMessage(
@@ -1064,7 +1082,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const cell1 = textNode(
         "td",
-        record.return_no
+        record.return_ref || record.return_no
       );
 
       const cell2 = textNode(
@@ -1192,7 +1210,7 @@ function nameFor(names, id) {
       top.className = "return-top";
 
       top.appendChild(
-        textNode("h3", record.return_no)
+        textNode("h3", record.return_ref || record.return_no)
       );
 
       top.appendChild(
