@@ -647,7 +647,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function materialLabel(material) {
     const unit = material.unit ? ` (${material.unit})` : "";
-    return `${material.material_code} — ${material.material_name}${unit}`;
+    const supplier = material.supplier ? ` · ${material.supplier}` : "";
+    return `${material.material_code} — ${material.material_name}${unit}${supplier}`;
   }
 
   function formatQty(value) {
@@ -688,11 +689,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!search || !list) return;
 
     try {
-      const { data, error } = await db
+      const query = columns => db
         .from("materials")
-        .select("material_id,material_code,material_name,unit")
+        .select(columns)
         .order("material_code", { ascending: true })
         .limit(5000);
+
+      // Supplier column comes from sql/005; fall back if not added yet.
+      let { data, error } = await query("material_id,material_code,material_name,unit,supplier");
+      if (error) ({ data, error } = await query("material_id,material_code,material_name,unit"));
 
       if (error) throw error;
 
@@ -753,7 +758,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
-    ["#", "Code", "Material", "Quantity", "Unit", ""].forEach(title => {
+    ["#", "Code", "Material", "Supplier", "Quantity", "Unit", ""].forEach(title => {
       const th = document.createElement("th");
       th.textContent = title;
       head.appendChild(th);
@@ -772,6 +777,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       addCell(tr, index);
       addCell(tr, material.material_code);
       addCell(tr, material.material_name);
+      addCell(tr, material.supplier || "-");
 
       const qtyCell = document.createElement("td");
       const qtyInput = document.createElement("input");
@@ -930,21 +936,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const { data, error } = await db
         .from("employees")
-        .select("employee_id,full_name,department,is_active")
+        .select("employee_id,full_name,department,position,is_active")
         .order("full_name", { ascending: true })
         .limit(2000);
 
       if (error) throw error;
 
-      const staff = (data || []).filter(e => e.is_active !== false);
+      // Only active Production staff can be the requester.
+      const staff = (data || []).filter(e =>
+        e.is_active !== false &&
+        String(e.department || "").toLowerCase() === "production");
 
       select.replaceChildren();
 
       const placeholder = document.createElement("option");
       placeholder.value = "";
       placeholder.textContent = staff.length
-        ? "-- Choose staff --"
-        : "No active staff found";
+        ? "-- Choose Production staff --"
+        : "No active Production staff found";
       select.appendChild(placeholder);
 
       staff.forEach(employee => {
@@ -952,7 +961,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         option.value = employee.employee_id;
         option.textContent =
           `${employee.employee_id} — ${employee.full_name}` +
-          (employee.department ? ` (${employee.department})` : "");
+          (employee.position ? ` (${employee.position})` : "");
         select.appendChild(option);
       });
 
@@ -965,7 +974,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (!staff.length) {
         setFeedback(
-          "No active staff found. Add staff in Employee Management first.",
+          "No active Production staff found. Add Production staff in Employee Management first.",
           true
         );
       }
