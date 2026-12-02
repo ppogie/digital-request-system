@@ -1088,6 +1088,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 6. LOGISTIC VERIFICATION
   // =====================================
 
+// Turn account IDs into "Name (Employee ID)" using sql/009.
+// Falls back to a short ID if that function is not installed yet.
+async function lookupNames(ids) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const names = new Map();
+  if (!unique.length) return names;
+  const { data, error } = await db.rpc("user_display_names", { p_ids: unique });
+  if (!error) (data || []).forEach(r => names.set(r.user_id, r.display_name));
+  return names;
+}
+
+function nameFor(names, id) {
+  if (!id) return "-";
+  return names.get(id) || "User " + String(id).slice(0, 8);
+}
+
   async function loadVerification(records) {
     const container = el("verificationList");
     container.replaceChildren();
@@ -1160,6 +1176,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       );
     }
 
+    const names = await lookupNames(pending.map(r => r.submitted_by));
+
     for (const record of pending) {
       const card = document.createElement("div");
       card.className = "return-card";
@@ -1188,8 +1206,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       detail(
         info,
-        "Submitted By (User ID)",
-        record.submitted_by
+        "Submitted By",
+        nameFor(names, record.submitted_by)
       );
 
       detail(
