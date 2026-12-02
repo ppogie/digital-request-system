@@ -869,7 +869,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (openPicker && !openPicker.contains(event.target)) closeOpenPicker();
   });
   window.addEventListener("resize", () => openPicker?.position());
-  window.addEventListener("scroll", () => openPicker?.position(), true);
+  window.addEventListener("scroll", event => {
+    // scrolling inside the list itself must not move it
+    if (openPicker && !openPicker.contains(event.target)) openPicker.position();
+  }, true);
 
   function createMaterialPicker(input, onPick) {
     const wrap = document.createElement("div");
@@ -887,6 +890,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     panel.setAttribute("role", "listbox");
     panel.hidden = true;
     document.body.appendChild(panel);
+
+    // Mouse: keep focus in the text box while clicking the list.
+    // Touch: remember the finger is on the list so it is not closed
+    // while scrolling.
+    let touchingPanel = false;
+    panel.addEventListener("pointerdown", event => {
+      if (event.pointerType === "mouse") event.preventDefault();
+      else touchingPanel = true;
+    });
+    const endTouch = () => setTimeout(() => { touchingPanel = false; }, 400);
+    panel.addEventListener("pointerup", endTouch);
+    panel.addEventListener("pointercancel", endTouch);
+    panel.addEventListener("touchend", endTouch, { passive: true });
 
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "false");
@@ -943,12 +959,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         const meta = document.createElement("small");
         meta.textContent = [m.supplier, m.unit].filter(Boolean).join(" · ");
         option.append(code, name, meta);
-        // pointerdown + preventDefault keeps the keyboard/focus steady
-        option.addEventListener("pointerdown", event => {
-          event.preventDefault();
-          pick(m);
+        // Choose on click (a finished tap), never on touch-down, so a
+        // finger can scroll the list without picking an item.
+        option.addEventListener("click", () => pick(m));
+        option.addEventListener("pointerenter", event => {
+          if (event.pointerType === "mouse") setActive(i);
         });
-        option.addEventListener("pointerenter", () => setActive(i));
         panel.appendChild(option);
       });
       active = -1;
@@ -1016,7 +1032,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     });
     input.addEventListener("blur", () => setTimeout(() => {
-      if (document.activeElement !== input) api.close();
+      if (document.activeElement !== input && !touchingPanel) api.close();
     }, 150));
 
     return { element: wrap, api };

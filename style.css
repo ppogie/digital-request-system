@@ -1052,6 +1052,7 @@ textarea {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 6px;
   border: 1px solid #2c3d58;
   border-radius: 12px;
