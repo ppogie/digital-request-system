@@ -934,11 +934,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     select.addEventListener("change", () => rememberStaff(select.value));
 
     try {
-      const { data, error } = await db
+      const query = columns => db
         .from("employees")
-        .select("employee_id,full_name,department,position,is_active")
+        .select(columns)
         .order("full_name", { ascending: true })
         .limit(2000);
+
+      // email column comes from sql/006; fall back if not added yet.
+      let { data, error } = await query("employee_id,full_name,department,position,is_active,email");
+      if (error) ({ data, error } = await query("employee_id,full_name,department,position,is_active"));
 
       if (error) throw error;
 
@@ -964,6 +968,20 @@ document.addEventListener("DOMContentLoaded", async () => {
           (employee.position ? ` (${employee.position})` : "");
         select.appendChild(option);
       });
+
+      // If the logged-in account is linked to a Production employee
+      // (same email), fill it in automatically and lock it.
+      const myEmail = String(user?.email || "").toLowerCase();
+      const me = staff.find(e => e.email && String(e.email).toLowerCase() === myEmail);
+
+      if (me) {
+        select.value = me.employee_id;
+        select.disabled = true;
+        setText("staffAutoNote", "Filled in automatically from your login account.");
+        return;
+      }
+
+      setText("staffAutoNote", "");
 
       const previous = lastStaff();
       if (previous && staff.some(e => e.employee_id === previous)) {
