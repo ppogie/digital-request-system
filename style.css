@@ -820,3 +820,128 @@ textarea {
   }
 }
 
+
+/* =====================================
+   MATERIAL ITEM PICKER (Create Request)
+   ===================================== */
+
+.dpr-items {
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 18px;
+  margin: 0;
+  min-width: 0;
+}
+
+.dpr-items legend {
+  padding: 0 8px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.dpr-items-hint {
+  margin: 0 0 14px;
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dpr-items-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.dpr-add-btn,
+.dpr-remove-btn {
+  border: 1px solid #334155;
+  background: #243247;
+  color: #f1f5f9;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dpr-add-btn {
+  padding: 13px 18px;
+  white-space: nowrap;
+}
+
+.dpr-add-btn:hover:not(:disabled) {
+  border-color: #2dd4bf;
+  color: #5eead4;
+}
+
+.dpr-remove-btn {
+  padding: 7px 12px;
+  border-color: #7f1d2d;
+  color: #fda4af;
+}
+
+.dpr-remove-btn:hover {
+  background: #4c1220;
+}
+
+.dpr-items-feedback {
+  min-height: 20px;
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+.dpr-items-feedback.error { color: #fda4af; }
+.dpr-items-feedback.success { color: #2dd4bf; }
+
+.dpr-items-table-wrap {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.dpr-items-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+}
+
+.dpr-items-table th,
+.dpr-items-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid #293548;
+  vertical-align: middle;
+}
+
+.dpr-items-table th {
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dpr-items-table input[type="number"] {
+  width: 120px;
+  padding: 8px 10px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: var(--input, #101b2d);
+  color: white;
+}
+
+.dpr-items-empty {
+  margin: 8px 0 0;
+  padding: 16px;
+  border: 1px dashed #334155;
+  border-radius: 10px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.dpr-items-count {
+  margin: 10px 0 0;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .dpr-items-add {
+    grid-template-columns: 1fr;
+  }
+}
