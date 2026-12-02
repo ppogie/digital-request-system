@@ -5,84 +5,192 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Material Issuing | Digital Production Request</title>
   <style>
+    :root {
+      --bg: #0b1120; --card: #131d30; --card-2: #0f1828; --field: #0c1524;
+      --border: #24324a; --border-soft: #1c2840;
+      --text: #f1f5f9; --muted: #8fa1b9; --accent: #2dd4bf; --accent-ink: #042f2a;
+      --amber: #fbbf24; --sky: #7dd3fc; --green: #34d399; --red: #fda4af;
+      --radius: 14px;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, sans-serif; color: #243449; background: #f2f5fa; }
-    header { background: #142d4e; color: white; padding: 22px 5%; }
-    header h1 { margin: 0 0 7px; font-size: 24px; }
-    nav { display: flex; gap: 15px; margin-top: 14px; flex-wrap: wrap; }
-    nav a, nav button { color: white; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: none; }
-    nav a:hover, nav button:hover { text-decoration: underline; }
-    main { max-width: 1050px; margin: 28px auto; padding: 0 16px; }
-    section { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 4px 18px #0000000c; }
-    label { font-weight: bold; display: block; margin: 16px 0 8px; }
-    select, input { padding: 11px; border: 1px solid #cbd5e1; border-radius: 7px; font: inherit; }
-    select { width: 100%; max-width: 600px; }
-    input[type=number] { width: 125px; max-width: 100%; }
-    .table-wrap { overflow-x: auto; margin-top: 16px; }
-    table { border-collapse: collapse; width: 100%; min-width: 650px; }
-    th, td { text-align: left; border-bottom: 1px solid #e2e8f0; padding: 12px; }
-    th { background: #eaf0f6; }
-    .save { padding: 10px 15px; border: 0; border-radius: 7px; color: white; background: #187f9d; font-weight: bold; cursor: pointer; }
-    .save:disabled { opacity: .55; cursor: not-allowed; }
-    .muted { color: #5b6877; }
-    #message { min-height: 24px; white-space: pre-wrap; }
-    #message.error { color: #a1212b; }
-    #message.success { color: #12623b; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--text); background: var(--bg); line-height: 1.45; }
     [hidden] { display: none !important; }
-    .req-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0 6px; padding: 16px; border: 1px solid var(--dpr-border, #293548); border-radius: 10px; }
-    .req-info span { display: block; font-size: 12px; color: var(--dpr-muted, #94a3b8); margin-bottom: 4px; }
-    .req-info strong { overflow-wrap: anywhere; }
-    .summary { margin: 14px 0 0; }
-    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; white-space: nowrap; }
-    .pill-none { background: #3b2a12; color: #fbbf24; }
-    .pill-partial { background: #13324a; color: #7dd3fc; }
-    .pill-done { background: #0f3b2e; color: #34d399; }
-    .mini { padding: 8px 12px; border: 1px solid var(--dpr-border, #293548); border-radius: 7px; background: #243247; color: var(--dpr-text, #f1f5f9); font-weight: bold; cursor: pointer; }
-    input.changed { border-color: #2dd4bf; box-shadow: 0 0 0 2px #2dd4bf33; }
-    .issue-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
-    .picker { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
-    .picker > div { flex: 1 1 420px; }
-    .check { display: inline-flex; gap: 8px; align-items: center; font-weight: normal; margin: 0 0 12px; cursor: pointer; }
-    .check input { width: auto; }
-    .receipt-link { display: inline-block; padding: 10px 15px; border-radius: 7px; background: #2563eb; color: #fff !important; font-weight: bold; text-decoration: none; }
-    .done-banner { margin-top: 16px; padding: 14px 16px; border: 1px solid #0f5132; border-radius: 10px; background: rgba(52, 211, 153, .08); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-    .num { text-align: right; }
-    .pill-unsaved { outline: 1px dashed #fbbf24; outline-offset: 1px; }
-    .unsaved-notice { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: rgba(251, 191, 36, .1); color: #fbbf24; font-weight: bold; }
-    .hint { font-size: 12px; color: var(--dpr-muted, #94a3b8); display: block; margin-top: 4px; }
-  </style>
-  
-<link rel="stylesheet" href="dpr-theme.css?v=20261202d">
 
+    /* Top bar */
+    .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+              padding: 14px max(20px, calc((100vw - 1120px) / 2)); background: rgba(11, 17, 32, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-soft); }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #14b8a6, #0e7490); color: #fff; font-weight: 800; font-size: 14px; }
+    .brand h1 { margin: 0; font-size: 16px; }
+    .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    .topnav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .topnav a, .topnav button { padding: 8px 14px; border-radius: 999px; border: 1px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer; }
+    .topnav a:hover, .topnav button:hover { color: var(--text); background: #18243a; }
+    .topnav .current { color: var(--accent); background: rgba(45, 212, 191, .1); border-color: rgba(45, 212, 191, .25); }
+
+    main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
+    .page-head h2 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+    .page-head p { margin: 6px 0 0; color: var(--muted); }
+
+    /* Stat tiles */
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 22px 0; }
+    .stat { padding: 16px 18px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border-soft); }
+    .stat span { display: block; font-size: 13px; color: var(--muted); }
+    .stat strong { display: block; margin-top: 4px; font-size: 26px; font-variant-numeric: tabular-nums; }
+    .stat.waiting strong { color: var(--amber); }
+    .stat.partial strong { color: var(--sky); }
+    .stat.done strong { color: var(--green); }
+
+    /* Cards */
+    .card { background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; }
+    .picker { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
+    .picker .field { flex: 1 1 460px; }
+    label.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+    select, input[type=number] { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--border); border-radius: 10px; }
+    select { width: 100%; padding: 12px 14px; }
+    select:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(45, 212, 191, .18); }
+    .check { display: inline-flex; gap: 9px; align-items: center; padding: 11px 0; color: var(--muted); font-size: 14px; cursor: pointer; user-select: none; }
+    .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+    /* Message */
+    #message { margin: 0 0 18px; padding: 12px 16px; border-radius: 10px; background: #102536; border: 1px solid #1e4560; color: #bfe6f0; white-space: pre-wrap; }
+    #message:empty { display: none; }
+    #message.error { background: #3a1d24; border-color: #6f2b37; color: var(--red); }
+    #message.success { background: #0e2f27; border-color: #1c5a49; color: #6ee7b7; }
+
+    /* Request card */
+    .req-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .req-title span { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .req-title strong { font-size: 22px; }
+    .req-progress { min-width: 240px; flex: 0 1 320px; }
+    .req-progress .row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .bar { height: 8px; border-radius: 999px; background: #1b2840; overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #0ea5e9, var(--accent)); transition: width .25s ease; }
+    .bar.small { height: 5px; margin-top: 6px; }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+    .meta span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+    .meta strong { font-weight: 600; overflow-wrap: anywhere; }
+
+    /* Items table */
+    .items-card { padding: 0; overflow: hidden; }
+    .items-card .card-title { display: flex; justify-content: space-between; align-items: center; padding: 16px 22px; border-bottom: 1px solid var(--border-soft); }
+    .items-card .card-title h3 { margin: 0; font-size: 16px; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th { padding: 11px 14px; text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; background: var(--card-2); white-space: nowrap; }
+    td { padding: 14px; border-top: 1px solid var(--border-soft); vertical-align: middle; }
+    tbody tr:hover td { background: rgba(255, 255, 255, .015); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .idx { color: var(--muted); width: 36px; }
+    .mat-code { font-weight: 700; }
+    .mat-name { display: block; font-size: 13px; color: var(--muted); }
+    .unit { color: var(--muted); font-size: 13px; }
+    .qty-group { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--field); overflow: hidden; }
+    .qty-group input { width: 96px; padding: 9px 10px; border: 0; border-radius: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
+    .qty-group input:focus { box-shadow: none; }
+    .qty-group:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(45, 212, 191, .18); }
+    .qty-group .unit { padding: 0 10px; border-left: 1px solid var(--border); align-self: stretch; display: flex; align-items: center; }
+    .qty-group.changed { border-color: var(--amber); }
+    .hint { display: block; margin-top: 5px; font-size: 12px; color: var(--muted); }
+
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill-none { background: rgba(251, 191, 36, .12); color: var(--amber); }
+    .pill-partial { background: rgba(125, 211, 252, .12); color: var(--sky); }
+    .pill-done { background: rgba(52, 211, 153, .12); color: var(--green); }
+    .pill-unsaved { outline: 1px dashed var(--amber); outline-offset: 2px; }
+
+    button { font: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .mini { padding: 8px 14px; border: 1px solid var(--border); border-radius: 9px; background: #18243a; color: var(--text); font-weight: 600; font-size: 13px; }
+    .mini:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .save { padding: 10px 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+    .save:hover:not(:disabled) { filter: brightness(1.08); }
+
+    /* Sticky action bar */
+    .action-bar { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+                  padding: 14px 22px; background: rgba(15, 24, 40, .96); backdrop-filter: blur(6px); border-top: 1px solid var(--border-soft); }
+    .action-bar .buttons { display: flex; gap: 10px; margin-left: auto; }
+    .unsaved-notice { margin: 0; color: var(--amber); font-size: 14px; font-weight: 600; }
+
+    .done-banner { margin-top: 18px; padding: 16px 20px; border-radius: var(--radius); border: 1px solid #1c5a49; background: linear-gradient(90deg, rgba(52, 211, 153, .1), rgba(45, 212, 191, .04));
+                   display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .done-banner strong { display: block; color: #6ee7b7; }
+    .done-banner span { color: var(--muted); font-size: 14px; }
+    .receipt-link { padding: 10px 18px; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .receipt-link:hover { background: #1d4ed8; }
+
+    .empty { padding: 36px 20px; text-align: center; color: var(--muted); }
+
+    /* Phone: table rows become cards */
+    @media (max-width: 760px) {
+      .topbar { position: static; padding: 12px 16px; }
+      .topnav a, .topnav button { padding: 6px 10px; font-size: 13px; }
+      main { padding: 20px 14px 40px; }
+      .page-head h2 { font-size: 22px; }
+      .stats { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+      .stat { padding: 12px; }
+      .stat strong { font-size: 20px; }
+      thead { display: none; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      tbody tr { padding: 14px 18px; border-top: 1px solid var(--border-soft); }
+      td { border: 0; padding: 4px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; }
+      td::before { content: attr(data-label); color: var(--muted); font-size: 13px; text-align: left; }
+      td.idx { display: none; }
+      td.mat { display: block; text-align: left; padding-bottom: 8px; }
+      td.mat::before { content: none; }
+      .hint { text-align: right; }
+    }
+  </style>
 </head>
 <body>
-  <header>
-    <h1>Digital Production Request</h1>
-    <p>Material Issuing — Logistic Only</p>
-    <nav>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">DPR</div>
+      <div>
+        <h1>Digital Production Request</h1>
+        <p>Logistic</p>
+      </div>
+    </div>
+    <nav class="topnav" aria-label="Logistic pages">
       <a href="index.html">Dashboard</a>
-      <a href="logistic.html">Logistic Approval</a>
+      <a href="logistic.html">Approval</a>
+      <a href="issuing.html" class="current" aria-current="page">Material Issuing</a>
+      <a href="receipt.html">Email Receipt</a>
       <button type="button" id="logout">Logout</button>
     </nav>
   </header>
+
   <main>
-    <section>
+    <div class="page-head">
       <h2>Material Issuing</h2>
-      <p id="message" role="status">Checking login...</p>
-      <div id="app" hidden>
+      <p>Record the quantity of each material released from the store to Production.</p>
+    </div>
+
+    <div class="stats" id="stats" hidden>
+      <div class="stat waiting"><span>Not issued yet</span><strong id="statWaiting">0</strong></div>
+      <div class="stat partial"><span>Partially issued</span><strong id="statPartial">0</strong></div>
+      <div class="stat done"><span>Completed</span><strong id="statDone">0</strong></div>
+    </div>
+
+    <p id="message" role="status" aria-live="polite">Checking login...</p>
+
+    <div id="app" hidden>
+      <div class="card">
         <div class="picker">
-          <div>
-            <label for="requestSelect">Select an approved request</label>
+          <div class="field">
+            <label class="lbl" for="requestSelect">Approved request</label>
             <select id="requestSelect" disabled>
               <option value="">Loading approved requests...</option>
             </select>
           </div>
           <label class="check"><input type="checkbox" id="showCompleted"> Show completed requests</label>
         </div>
-        <div id="details" aria-live="polite"></div>
       </div>
-    </section>
+      <div id="details" aria-live="polite"></div>
+    </div>
   </main>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
@@ -187,8 +295,13 @@
         });
         if (visible.some(r => r.id === previous)) requestSelect.value = previous;
         requestSelect.disabled = false;
-        const outstanding = approvedRequests.filter(r => requestStatus(progress.get(r.id)) !== "Complete").length;
-        return outstanding;
+        const counts = { "Not issued": 0, "Partial": 0, "Complete": 0 };
+        approvedRequests.forEach(r => { const st = requestStatus(progress.get(r.id)); if (st in counts) counts[st] += 1; });
+        document.getElementById("statWaiting").textContent = counts["Not issued"];
+        document.getElementById("statPartial").textContent = counts["Partial"];
+        document.getElementById("statDone").textContent = counts["Complete"];
+        document.getElementById("stats").hidden = false;
+        return counts["Not issued"] + counts["Partial"];
       }
 
       async function loadRequests() {
@@ -214,11 +327,19 @@
       function renderFooter(summary, footer) {
         const rows = current.rows;
         const done = rows.filter(r => Number(r.issued_quantity) >= Number(r.requested_quantity)).length;
-        summary.textContent = `${done} of ${rows.length} item(s) fully issued.`;
+        summary.text.textContent = `${done} of ${rows.length} items fully issued`;
+        summary.pct.textContent = rows.length ? Math.round(done / rows.length * 100) + "%" : "0%";
+        summary.fill.style.width = rows.length ? (done / rows.length * 100) + "%" : "0";
+        const started = rows.some(r => Number(r.issued_quantity) > 0);
+        const [label, cls] = done === rows.length ? ["Complete", "pill-done"] : started ? ["Partial", "pill-partial"] : ["Not issued", "pill-none"];
+        summary.pill.textContent = label;
+        summary.pill.className = "pill " + cls;
         footer.replaceChildren();
         if (rows.length && done === rows.length) {
           const banner = el("div", undefined, "done-banner");
-          banner.append(el("span", "All items are fully issued. Send the email receipt to Production."));
+          const text = el("div");
+          text.append(el("strong", "All items fully issued"), el("span", "Send the email receipt so Production has a record."));
+          banner.append(text);
           const link = el("a", "Send Email Receipt →", "receipt-link");
           link.href = "receipt.html?request=" + encodeURIComponent(current.requestUuid);
           banner.append(link);
@@ -259,26 +380,50 @@
         current.rows = data;
         const req = approvedRequests.find(r => r.id === requestUuid) || {};
 
-        // Request information card
-        const info = el("div", undefined, "req-info");
-        [["Request ID", req.request_id], ["Date", req.request_date], ["Staff ID", req.staff_id],
+        // Request card: title, status and progress
+        const reqCard = el("div", undefined, "card");
+        const reqHead = el("div", undefined, "req-head");
+        const title = el("div", undefined, "req-title");
+        title.append(el("span", "Request"), el("strong", req.request_id || "-"));
+        const statusPill = el("span", "", "pill");
+        const titleWrap = el("div");
+        titleWrap.style.display = "flex"; titleWrap.style.gap = "12px"; titleWrap.style.alignItems = "center";
+        titleWrap.append(title, statusPill);
+
+        const prog = el("div", undefined, "req-progress");
+        const progRow = el("div", undefined, "row");
+        const progText = el("span"); const progPct = el("span");
+        progRow.append(progText, progPct);
+        const bar = el("div", undefined, "bar"); const fill = el("i"); bar.append(fill);
+        prog.append(progRow, bar);
+        reqHead.append(titleWrap, prog);
+
+        const meta = el("div", undefined, "meta");
+        [["Date", req.request_date], ["Requested by", req.staff_id],
          ["Product Model", req.product_model], ["Production Qty", req.production_quantity],
          ["Remarks", req.remarks || "-"]]
           .filter(([k, v]) => !(["Product Model", "Production Qty"].includes(k) && (v == null || v === "")))
           .forEach(([k, v]) => {
             const item = el("div");
             item.append(el("span", k), el("strong", v ?? "-"));
-            info.append(item);
+            meta.append(item);
           });
-        details.append(info);
+        reqCard.append(reqHead, meta);
+        details.append(reqCard);
 
-        const summary = el("p", undefined, "muted summary");
+        const summary = { text: progText, pct: progPct, fill, pill: statusPill };
         const footer = el("div");
+
+        const itemsCard = el("div", undefined, "card items-card");
+        const cardTitle = el("div", undefined, "card-title");
+        cardTitle.append(el("h3", `Items (${data.length})`), el("span", "Quantities in each material's unit", "unit"));
+        itemsCard.append(cardTitle);
 
         const wrapper = el("div", undefined, "table-wrap");
         const table = el("table");
         const head = el("tr");
-        ["#", "Material", "Requested", "Received by Production", "Issue Qty", "Status", ""].forEach(h => head.append(el("th", h)));
+        [["#", ""], ["Material", ""], ["Requested", "num"], ["Received by Prod.", "num"], ["Issued from store", ""], ["Status", ""], ["", ""]]
+          .forEach(([h, cls]) => head.append(el("th", h, cls || undefined)));
         const thead = el("thead"); thead.append(head); table.append(thead);
         const tbody = el("tbody");
 
@@ -292,14 +437,21 @@
 
           const input = el("input");
           input.type = "number"; input.min = String(minQty); input.max = String(required);
-          input.step = "any"; input.value = String(issued);
+          input.step = "any"; input.inputMode = "decimal"; input.value = String(issued);
           input.setAttribute("aria-label", "Issued quantity for " + name);
-          const issueCell = el("td"); issueCell.append(input);
-          if (material.unit) issueCell.append(el("span", unit));
-          if (minQty > 0) issueCell.append(el("span", `Min ${formatQty(minQty)} (already received)`, "hint"));
+          const group = el("span", undefined, "qty-group");
+          group.append(input);
+          if (material.unit) group.append(el("span", material.unit, "unit"));
+          const issueWrap = el("div");
+          issueWrap.append(group);
+          const rowBar = el("div", undefined, "bar small"); const rowFill = el("i"); rowBar.append(rowFill);
+          rowFill.style.width = Math.min(100, required ? issued / required * 100 : 0) + "%";
+          issueWrap.append(rowBar);
+          if (minQty > 0) issueWrap.append(el("span", `Min ${formatQty(minQty)} — already received`, "hint"));
+          const issueCell = el("td"); issueCell.dataset.label = "Issued"; issueCell.append(issueWrap);
 
           const pill = el("span"); setPill(pill, issued, required);
-          const statusCell = el("td"); statusCell.append(pill);
+          const statusCell = el("td"); statusCell.dataset.label = "Status"; statusCell.append(pill);
 
           const full = el("button", "Full", "mini"); full.type = "button";
           full.title = "Fill the full requested quantity";
@@ -308,20 +460,27 @@
             const changed = input.value !== String(item.issued_quantity ?? 0);
             input.classList.toggle("changed", changed);
             const typed = Number(input.value);
-            setPill(pill, changed && Number.isFinite(typed) ? typed : Number(item.issued_quantity ?? 0), required, changed);
+            const shown = changed && Number.isFinite(typed) ? typed : Number(item.issued_quantity ?? 0);
+            setPill(pill, shown, required, changed);
+            group.classList.toggle("changed", changed);
+            rowFill.style.width = Math.max(0, Math.min(100, required ? shown / required * 100 : 0)) + "%";
             refreshUnsavedNotice();
           });
-          const actionCell = el("td"); actionCell.append(full);
+          const actionCell = el("td"); actionCell.dataset.label = ""; actionCell.append(full);
+
+          const matCell = el("td", undefined, "mat");
+          matCell.append(el("span", material.material_code || "Unknown", "mat-code"), el("span", material.material_name || "", "mat-name"));
+          const reqCell = el("td", formatQty(required) + unit, "num"); reqCell.dataset.label = "Requested";
+          const recCell = el("td", formatQty(minQty) + unit, "num"); recCell.dataset.label = "Received by Production";
 
           const tr = el("tr");
-          tr.append(el("td", index + 1), el("td", name), el("td", formatQty(required) + unit),
-                    el("td", formatQty(minQty) + unit), issueCell, statusCell, actionCell);
+          tr.append(el("td", index + 1, "idx"), matCell, reqCell, recCell, issueCell, statusCell, actionCell);
           tbody.append(tr);
-          current.inputs.set(item.id, { input, pill, item, required, minQty });
+          current.inputs.set(item.id, { input, pill, item, required, minQty, group, rowFill });
         });
         table.append(tbody); wrapper.append(table);
 
-        const actions = el("div", undefined, "issue-actions");
+        const actions = el("div", undefined, "buttons");
         const fillAll = el("button", "Fill All Full", "mini"); fillAll.type = "button";
         fillAll.addEventListener("click", () => {
           current.inputs.forEach(({ input, required }) => { input.value = String(required); input.dispatchEvent(new Event("input")); });
@@ -364,6 +523,8 @@
             const entry = current.inputs.get(item.id);
             entry.input.value = String(item.issued_quantity);
             entry.input.classList.remove("changed");
+            entry.group.classList.remove("changed");
+            entry.rowFill.style.width = Math.min(100, entry.required ? Number(item.issued_quantity) / entry.required * 100 : 0) + "%";
             setPill(entry.pill, Number(item.issued_quantity), Number(item.requested_quantity));
           }
 
@@ -380,7 +541,10 @@
         const unsaved = el("p", "", "unsaved-notice");
         unsaved.id = "unsavedNotice";
         unsaved.hidden = true;
-        details.append(summary, wrapper, unsaved, actions, footer);
+        const actionBar = el("div", undefined, "action-bar");
+        actionBar.append(unsaved, actions);
+        itemsCard.append(wrapper, actionBar);
+        details.append(itemsCard, footer);
         renderFooter(summary, footer);
         notify("Enter the quantity issued for each item, then press Save Changes.");
       }
