@@ -934,21 +934,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const { data, error } = await db
         .from("employees")
-        .select("employee_id,full_name,department,is_active")
+        .select("employee_id,full_name,department,position,is_active")
         .order("full_name", { ascending: true })
         .limit(2000);
 
       if (error) throw error;
 
-      const staff = (data || []).filter(e => e.is_active !== false);
+      // Only active Production staff can be the requester.
+      const staff = (data || []).filter(e =>
+        e.is_active !== false &&
+        String(e.department || "").toLowerCase() === "production");
 
       select.replaceChildren();
 
       const placeholder = document.createElement("option");
       placeholder.value = "";
       placeholder.textContent = staff.length
-        ? "-- Choose staff --"
-        : "No active staff found";
+        ? "-- Choose Production staff --"
+        : "No active Production staff found";
       select.appendChild(placeholder);
 
       staff.forEach(employee => {
@@ -956,7 +959,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         option.value = employee.employee_id;
         option.textContent =
           `${employee.employee_id} — ${employee.full_name}` +
-          (employee.department ? ` (${employee.department})` : "");
+          (employee.position ? ` (${employee.position})` : "");
         select.appendChild(option);
       });
 
@@ -969,7 +972,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (!staff.length) {
         setFeedback(
-          "No active staff found. Add staff in Employee Management first.",
+          "No active Production staff found. Add Production staff in Employee Management first.",
           true
         );
       }
