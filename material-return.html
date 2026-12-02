@@ -7,7 +7,7 @@
 
 <title>Material Return | Digital Production Request</title>
 
-<link rel="stylesheet" href="dpr-theme.css">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202b">
 
 <style>
 :root {
@@ -885,7 +885,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       addOption(
         requestSelect,
         item.request_uuid,
-        `${item.request_id} — ${item.product_model}`
+        [item.request_id, item.product_model].filter(Boolean).join(" — ")
       );
     });
 

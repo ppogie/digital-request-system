@@ -9,8 +9,8 @@
 
   <title>Digital Production Request System</title>
 
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="dpr-theme.css">
+  <link rel="stylesheet" href="style.css?v=20261202b">
+  <link rel="stylesheet" href="dpr-theme.css?v=20261202b">
 
   <link rel="icon" href="data:,">
 
@@ -751,11 +751,12 @@
 
         <div class="card-header">
 
-          <h2>Create Production Request</h2>
+          <h2>Create Request</h2>
 
           <p>
-            Enter the details to
-            request raw materials.
+            Choose who is requesting, add the materials
+            needed, then submit. The Request ID is created
+            automatically.
           </p>
 
         </div>
@@ -763,18 +764,19 @@
         <form id="requestForm"
               class="request-form">
 
+          <!-- 1. REQUEST INFORMATION -->
+
           <div class="form-grid">
 
             <div class="form-group">
 
-              <label for="requestId">
-                Request ID
+              <label for="staffId">
+                Requested By (Staff)
               </label>
 
-              <input type="text"
-                     id="requestId"
-                     placeholder="REQ-TEST-013"
-                     required>
+              <select id="staffId" required disabled>
+                <option value="">Loading staff...</option>
+              </select>
 
             </div>
 
@@ -790,66 +792,24 @@
 
             </div>
 
-            <div class="form-group">
-
-              <label for="staffId">
-                Staff ID
-              </label>
-
-              <input type="text"
-                     id="staffId"
-                     placeholder="Enter Testing Staff ID"
-                     required>
-
-            </div>
-
-            <div class="form-group">
-
-              <label for="productModel">
-                Product Model
-              </label>
-
-              <input type="text"
-                     id="productModel"
-                     placeholder="Enter Testing Product Model"
-                     required>
-
-            </div>
-
-            <div class="form-group">
-
-              <label for="productionQuantity">
-                Production Quantity
-              </label>
-
-              <input type="number"
-                     id="productionQuantity"
-                     min="1"
-                     step="1"
-                     required>
-
-            </div>
-
           </div>
 
-          <!-- =====================================
-               MATERIAL ITEMS
-               ===================================== -->
+          <!-- 2. MATERIAL ITEMS -->
 
-          <fieldset class="dpr-items" id="itemPicker">
+          <div class="dpr-items" id="itemPicker">
 
-            <legend>Materials Requested</legend>
+            <h3 class="dpr-items-title">Items</h3>
 
             <p class="dpr-items-hint">
-              Search by material code or name, enter the
+              Type a material code or name, enter the
               quantity, then press <strong>Add Item</strong>.
-              Add as many items as you need.
+              Repeat for every material you need.
             </p>
 
             <div class="dpr-items-add">
 
               <div class="form-group dpr-items-search">
-                <label for="materialSearch">Item</label>
+                <label for="materialSearch">Material</label>
                 <input type="text"
                        id="materialSearch"
                        list="materialOptions"
@@ -887,7 +847,7 @@
 
             <div id="selectedItems"></div>
 
-          </fieldset>
+          </div>
 
           <div class="form-group">
 
@@ -896,8 +856,8 @@
             </label>
 
             <textarea id="remarks"
-                      rows="4"
-                      placeholder="Enter remarks"></textarea>
+                      rows="3"
+                      placeholder="Optional — e.g. urgent, for line 2"></textarea>
 
           </div>
 
@@ -1012,7 +972,7 @@
      EXISTING SCRIPT.JS V8
      ===================================== -->
 
-<script defer src="script.js"></script>
+<script defer src="script.js?v=20261202b"></script>
 
 </body>
 </html>

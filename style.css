@@ -826,17 +826,32 @@ textarea {
    ===================================== */
 
 .dpr-items {
-  border: 1px solid #334155;
-  border-radius: 12px;
-  padding: 18px;
+  border-top: 1px solid #293548;
+  padding-top: 20px;
   margin: 0;
   min-width: 0;
 }
 
-.dpr-items legend {
-  padding: 0 8px;
-  font-weight: 700;
+.dpr-items-title {
+  margin: 0 0 6px;
+  font-size: 16px;
   color: #e2e8f0;
+}
+
+.form-group select {
+  display: block;
+  width: 100%;
+  padding: 13px 15px;
+  border: 1px solid #334155;
+  border-radius: 9px;
+  background: var(--input, #101b2d);
+  color: white;
+  font: inherit;
+}
+
+.form-group select:focus {
+  border-color: var(--primary);
+  outline: none;
 }
 
 .dpr-items-hint {

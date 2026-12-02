@@ -940,7 +940,7 @@
       addOption(
         select,
         row.request_uuid,
-        `${row.request_id} — ${row.product_model}`
+        [row.request_id, row.product_model].filter(Boolean).join(" — ")
       );
     }
 

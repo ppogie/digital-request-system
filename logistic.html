@@ -35,7 +35,7 @@
     .muted { color: #576779; font-size: 14px; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202b">
 
 </head>
 <body>
@@ -116,8 +116,8 @@
         createCell(tr, request.request_id);
         createCell(tr, request.request_date);
         createCell(tr, request.staff_id);
-        createCell(tr, request.product_model);
-        createCell(tr, request.production_quantity);
+        createCell(tr, request.product_model ?? "-");
+        createCell(tr, request.production_quantity ?? "-");
         const statusTd = createCell(tr, "");
         const badge = document.createElement("span");
         badge.className = "badge " + String(request.status).toLowerCase();

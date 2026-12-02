@@ -42,7 +42,7 @@
     .issue-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202b">
 
 </head>
 <body>
@@ -165,7 +165,9 @@
         const info = el("div"); info.className = "req-info";
         [["Request ID", current.request_id], ["Date", current.request_date], ["Staff ID", current.staff_id],
          ["Product Model", current.product_model], ["Production Qty", current.production_quantity],
-         ["Remarks", current.remarks || "-"]].forEach(([k, v]) => {
+         ["Remarks", current.remarks || "-"]]
+          .filter(([k, v]) => !(["Product Model", "Production Qty"].includes(k) && (v == null || v === "")))
+          .forEach(([k, v]) => {
           const item = el("div");
           item.append(el("span", k), el("strong", v ?? "-"));
           info.append(item);
@@ -273,7 +275,7 @@
         const placeholder = el("option", "-- Choose approved request --");
         placeholder.value = ""; requestSelect.append(placeholder);
         approvedRequests.forEach(request => {
-          const option = el("option", `${request.request_id} | ${request.product_model} | Qty: ${request.production_quantity}`);
+          const option = el("option", [request.request_id, request.staff_id, request.request_date, request.product_model].filter(Boolean).join(" | "));
           option.value = request.id; requestSelect.append(option);
         });
         requestSelect.disabled = false;
