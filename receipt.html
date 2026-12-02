@@ -38,7 +38,7 @@
     @media (max-width: 650px) { .meta { grid-template-columns: 1fr; } .card { padding: 18px; } }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202b">
 
 </head>
 <body>
@@ -127,7 +127,7 @@
       for (const r of approved) {
         const option = document.createElement("option");
         option.value = r.id;
-        option.textContent = `${r.request_id} | ${r.product_model} | Qty: ${r.production_quantity}`;
+        option.textContent = [r.request_id, r.staff_id, r.product_model].filter(Boolean).join(" | ");
         select.appendChild(option);
       }
       select.disabled = approved.length === 0;
@@ -178,8 +178,8 @@
       const status = fullyIssued ? "Fully issued" : issuedCount > 0 ? "Partially issued" : "Not issued";
       setText("outRequestId", request.request_id);
       setText("outDate", request.request_date);
-      setText("outModel", request.product_model);
-      setText("outQuantity", qty(request.production_quantity));
+      setText("outModel", request.product_model || "-");
+      setText("outQuantity", request.production_quantity == null ? "-" : qty(request.production_quantity));
       setText("outStaff", request.staff_id);
       setText("outStatus", status);
       setText("outGenerated", new Date().toLocaleString("en-MY"));

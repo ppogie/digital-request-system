@@ -879,6 +879,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       );
     }
 
+    setFeedback("");
     $("materialSearch").value = "";
     $("materialQty").value = "";
     setText("materialUnit", "");
@@ -905,6 +906,83 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   // ==========================================
+  // STAFF (REQUESTED BY)
+  // ==========================================
+
+  const LAST_STAFF_KEY = "dpr:lastStaffId";
+
+  function rememberStaff(value) {
+    try { localStorage.setItem(LAST_STAFF_KEY, value); } catch (_) {}
+  }
+
+  function lastStaff() {
+    try { return localStorage.getItem(LAST_STAFF_KEY) || ""; } catch (_) { return ""; }
+  }
+
+  async function loadStaff() {
+    const select = $("staffId");
+    if (!select) return;
+
+    select.addEventListener("change", () => rememberStaff(select.value));
+
+    try {
+      const { data, error } = await db
+        .from("employees")
+        .select("employee_id,full_name,department,is_active")
+        .order("full_name", { ascending: true })
+        .limit(2000);
+
+      if (error) throw error;
+
+      const staff = (data || []).filter(e => e.is_active !== false);
+
+      select.replaceChildren();
+
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = staff.length
+        ? "-- Choose staff --"
+        : "No active staff found";
+      select.appendChild(placeholder);
+
+      staff.forEach(employee => {
+        const option = document.createElement("option");
+        option.value = employee.employee_id;
+        option.textContent =
+          `${employee.employee_id} — ${employee.full_name}` +
+          (employee.department ? ` (${employee.department})` : "");
+        select.appendChild(option);
+      });
+
+      const previous = lastStaff();
+      if (previous && staff.some(e => e.employee_id === previous)) {
+        select.value = previous;
+      }
+
+      select.disabled = staff.length === 0;
+
+      if (!staff.length) {
+        setFeedback(
+          "No active staff found. Add staff in Employee Management first.",
+          true
+        );
+      }
+
+    } catch (error) {
+      select.replaceChildren();
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Staff list unavailable";
+      select.appendChild(option);
+
+      setFeedback(
+        "Could not load staff list: " + error.message,
+        true
+      );
+    }
+  }
+
+  // ==========================================
   // CREATE REQUEST
   // ==========================================
 
@@ -922,34 +1000,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (loadingRequest) return;
     if (!requestForm.reportValidity()) return;
 
-    const requestId =
-      $("requestId").value.trim();
+    const requestDate = $("requestDate").value;
+    const staffId = $("staffId").value.trim();
+    const remarks = $("remarks").value.trim();
 
-    const requestDate =
-      $("requestDate").value;
-
-    const staffId =
-      $("staffId").value.trim();
-
-    const productModel =
-      $("productModel").value.trim();
-
-    const quantity =
-      Number($("productionQuantity").value);
-
-    const remarks =
-      $("remarks").value.trim();
-
-    if (
-      !requestId ||
-      !requestDate ||
-      !staffId ||
-      !productModel ||
-      !Number.isSafeInteger(quantity) ||
-      quantity < 1
-    ) {
+    if (!requestDate || !staffId) {
       setFeedback(
-        "Please complete all required fields.",
+        "Please choose the staff and request date.",
         true
       );
       return;
@@ -970,7 +1027,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }));
 
     const confirmed = window.confirm(
-      `Submit Production Request ${requestId} ` +
+      `Submit request for ${staffId} ` +
       `with ${items.length} item(s)?`
     );
 
@@ -983,15 +1040,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     try {
       // Saves the request and its items together in one
-      // database transaction (see sql/ folder).
-      const { error } = await db.rpc(
-        "create_request_with_items",
+      // database transaction and returns the new
+      // auto-generated Request ID (see sql/ folder).
+      const { data: newRequestId, error } = await db.rpc(
+        "create_request",
         {
-          p_request_id: requestId,
           p_request_date: requestDate,
           p_staff_id: staffId,
-          p_product_model: productModel,
-          p_production_quantity: quantity,
           p_remarks: remarks || null,
           p_items: items
         }
@@ -999,14 +1054,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (error) throw error;
 
-      requestForm.reset();
+      $("remarks").value = "";
       $("requestDate").value = today();
       selectedItems.clear();
       renderSelectedItems();
       setItemFeedback("");
 
       setFeedback(
-        `Request ${requestId} submitted successfully ` +
+        `Request ${newRequestId} submitted successfully ` +
         `with ${items.length} item(s)!`
       );
 
@@ -1015,15 +1070,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (error) {
       let message = "Submission failed: " + error.message;
 
-      if (error.code === "23505") {
-        message = "Request ID already exists.";
-      } else if (
+      if (
         error.code === "PGRST202" ||
         error.code === "42883"
       ) {
         message =
           "Database is not updated yet. Run " +
-          "sql/001_request_items.sql in Supabase SQL Editor.";
+          "sql/002_simplify_request.sql in Supabase SQL Editor.";
       }
 
       setFeedback(message, true);
@@ -1134,7 +1187,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         loadRequests(),
         loadReceivingCount(),
         loadReturnCounts(),
-        role === "Production" ? loadMaterials() : null
+        role === "Production" ? loadMaterials() : null,
+        role === "Production" ? loadStaff() : null
       ]);
 
       console.log(
