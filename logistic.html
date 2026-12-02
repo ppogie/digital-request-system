@@ -33,9 +33,23 @@
     .refresh { background: #e5edf5; color: #18334f; }
     .actions { display: flex; gap: 7px; white-space: nowrap; }
     .muted { color: #576779; font-size: 14px; }
+    .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    .filters input, .filters select { padding: 10px 12px; border: 1px solid var(--dpr-border, #cbd5e1); border-radius: 8px; font: inherit; background: var(--dpr-field, #fff); color: inherit; }
+    .filters input { flex: 1 1 240px; }
+    .badge.pending { background: #514019; color: #fbbf24; }
+    .view { background: #243247; color: #f1f5f9; border: 1px solid var(--dpr-border, #293548); }
+    tr.items-row td { background: rgba(45, 212, 191, .04); padding: 0 10px 16px; }
+    .items-box { border: 1px solid var(--dpr-border, #293548); border-radius: 10px; padding: 12px 14px; margin-top: 4px; }
+    .items-box h4 { margin: 0 0 8px; font-size: 14px; }
+    .items-box table { min-width: 0; }
+    .items-box th { background: transparent; color: var(--dpr-muted, #94a3b8); font-weight: 600; }
+    .items-box td, .items-box th { padding: 7px 8px; font-size: 13px; }
+    .num { text-align: right; }
+    .topline a { margin-right: 12px; }
+    .count-chip { display: inline-block; min-width: 22px; padding: 2px 8px; border-radius: 999px; background: #243247; text-align: center; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202b">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202c">
 
 </head>
 <body>
@@ -52,8 +66,18 @@
         </div>
         <div>
           <a href="index.html">Dashboard</a>
+          <a href="issuing.html">Material Issuing</a>
           <button class="refresh" type="button" id="refreshButton" disabled>Refresh</button>
         </div>
+      </div>
+      <div class="filters">
+        <input type="search" id="searchBox" placeholder="Search Request ID or Staff ID" aria-label="Search requests">
+        <select id="statusFilter" aria-label="Filter by status">
+          <option value="Pending" selected>Pending only</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+          <option value="All">All requests</option>
+        </select>
       </div>
       <p id="message" class="message" role="status" aria-live="polite">Checking access...</p>
       <div class="table-wrap" id="tableWrap" hidden>
@@ -63,8 +87,7 @@
               <th>Request ID</th>
               <th>Date</th>
               <th>Staff ID</th>
-              <th>Product Model</th>
-              <th>Qty</th>
+              <th>Items</th>
               <th>Status</th>
               <th>Action</th>
             </tr>
@@ -88,26 +111,108 @@
     const rows = document.getElementById("requestRows");
     const tableWrap = document.getElementById("tableWrap");
     const refreshButton = document.getElementById("refreshButton");
+    const searchBox = document.getElementById("searchBox");
+    const statusFilter = document.getElementById("statusFilter");
     let db;
     let busy = false;
+    let allRequests = [];
+    const itemsByRequest = new Map();   // request uuid -> [detail rows]
+    const openRows = new Set();          // request uuids with items shown
 
     function showMessage(text, isError = false) {
       message.textContent = text;
       message.classList.toggle("error", isError);
     }
 
-    function createCell(tr, value) {
+    function createCell(tr, value, className) {
       const td = document.createElement("td");
       td.textContent = String(value ?? "");
+      if (className) td.className = className;
       tr.appendChild(td);
       return td;
     }
 
-    function renderRequests(requests) {
+    function formatQty(value) {
+      return Number(value || 0).toLocaleString("en-MY", { maximumFractionDigits: 4 });
+    }
+
+    function buildItemsRow(request) {
+      const tr = document.createElement("tr");
+      tr.className = "items-row";
+      const td = document.createElement("td");
+      td.colSpan = 6;
+
+      const box = document.createElement("div");
+      box.className = "items-box";
+      const title = document.createElement("h4");
+      title.textContent = `Items requested — ${request.request_id}`;
+      box.appendChild(title);
+
+      const extra = [];
+      if (request.product_model) extra.push("Product Model: " + request.product_model);
+      if (request.production_quantity != null) extra.push("Production Qty: " + request.production_quantity);
+      if (request.remarks) extra.push("Remarks: " + request.remarks);
+      if (extra.length) {
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = extra.join("  •  ");
+        box.appendChild(p);
+      }
+
+      const items = itemsByRequest.get(request.id) || [];
+      if (!items.length) {
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = "No material items recorded for this request.";
+        box.appendChild(p);
+      } else {
+        const table = document.createElement("table");
+        const head = document.createElement("tr");
+        ["#", "Code", "Material", "Requested", "Unit", "Issued"].forEach((h, i) => {
+          const th = document.createElement("th");
+          th.textContent = h;
+          if (i === 3 || i === 5) th.className = "num";
+          head.appendChild(th);
+        });
+        const thead = document.createElement("thead");
+        thead.appendChild(head);
+        table.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        items.forEach((item, index) => {
+          const r = document.createElement("tr");
+          const m = item.materials || {};
+          createCell(r, index + 1);
+          createCell(r, m.material_code || "-");
+          createCell(r, m.material_name || "-");
+          createCell(r, formatQty(item.requested_quantity), "num");
+          createCell(r, m.unit || "");
+          createCell(r, formatQty(item.issued_quantity), "num");
+          tbody.appendChild(r);
+        });
+        table.appendChild(tbody);
+        box.appendChild(table);
+      }
+
+      td.appendChild(box);
+      tr.appendChild(td);
+      return tr;
+    }
+
+    function filteredRequests() {
+      const keyword = searchBox.value.trim().toLowerCase();
+      const status = statusFilter.value;
+      return allRequests.filter(r =>
+        (status === "All" || r.status === status) &&
+        (!keyword || [r.request_id, r.staff_id].some(v => String(v ?? "").toLowerCase().includes(keyword)))
+      );
+    }
+
+    function renderRequests() {
       rows.replaceChildren();
+      const requests = filteredRequests();
       tableWrap.hidden = requests.length === 0;
       if (requests.length === 0) {
-        showMessage("No requests found.");
+        showMessage(allRequests.length ? "No requests match this filter." : "No requests found.");
         return;
       }
 
@@ -116,8 +221,14 @@
         createCell(tr, request.request_id);
         createCell(tr, request.request_date);
         createCell(tr, request.staff_id);
-        createCell(tr, request.product_model ?? "-");
-        createCell(tr, request.production_quantity ?? "-");
+
+        const items = itemsByRequest.get(request.id) || [];
+        const countTd = createCell(tr, "");
+        const chip = document.createElement("span");
+        chip.className = "count-chip";
+        chip.textContent = String(items.length);
+        countTd.appendChild(chip);
+
         const statusTd = createCell(tr, "");
         const badge = document.createElement("span");
         badge.className = "badge " + String(request.status).toLowerCase();
@@ -125,9 +236,22 @@
         statusTd.appendChild(badge);
 
         const actionsTd = createCell(tr, "");
+        const actionBox = document.createElement("div");
+        actionBox.className = "actions";
+
+        const view = document.createElement("button");
+        view.type = "button";
+        view.className = "view";
+        view.textContent = openRows.has(request.id) ? "Hide Items" : "View Items";
+        view.setAttribute("aria-expanded", String(openRows.has(request.id)));
+        view.addEventListener("click", () => {
+          if (openRows.has(request.id)) openRows.delete(request.id);
+          else openRows.add(request.id);
+          renderRequests();
+        });
+        actionBox.appendChild(view);
+
         if (request.status === "Pending") {
-          const actionBox = document.createElement("div");
-          actionBox.className = "actions";
           [["Approved", "Approve", "approve"], ["Rejected", "Reject", "reject"]]
             .forEach(([nextStatus, label, className]) => {
               const button = document.createElement("button");
@@ -137,13 +261,34 @@
               button.addEventListener("click", () => updateRequest(request, nextStatus));
               actionBox.appendChild(button);
             });
-          actionsTd.appendChild(actionBox);
-        } else {
-          actionsTd.textContent = "Completed";
         }
+        actionsTd.appendChild(actionBox);
         rows.appendChild(tr);
+
+        if (openRows.has(request.id)) rows.appendChild(buildItemsRow(request));
       });
-      showMessage(`Showing ${requests.length} request(s).`);
+
+      const pending = allRequests.filter(r => r.status === "Pending").length;
+      showMessage(`Showing ${requests.length} request(s). ${pending} pending approval.`);
+    }
+
+    async function loadItems(ids) {
+      itemsByRequest.clear();
+      // Fetch in chunks to keep the request URL short.
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const { data, error } = await db
+          .from("request_details")
+          .select("request_uuid,requested_quantity,issued_quantity,materials(material_code,material_name,unit)")
+          .in("request_uuid", chunk);
+        if (error) throw error;
+        (data || []).forEach(item => {
+          if (!itemsByRequest.has(item.request_uuid)) itemsByRequest.set(item.request_uuid, []);
+          itemsByRequest.get(item.request_uuid).push(item);
+        });
+      }
+      itemsByRequest.forEach(list => list.sort((a, b) =>
+        String(a.materials?.material_code || "").localeCompare(String(b.materials?.material_code || ""))));
     }
 
     async function loadRequests() {
@@ -153,10 +298,13 @@
       try {
         const { data, error } = await db
           .from("requests")
-          .select("id, request_id, request_date, staff_id, product_model, production_quantity, status")
-          .order("created_at", { ascending: false });
+          .select("id, request_id, request_date, staff_id, product_model, production_quantity, remarks, status")
+          .order("created_at", { ascending: false })
+          .limit(1000);
         if (error) throw error;
-        renderRequests(data || []);
+        allRequests = data || [];
+        await loadItems(allRequests.map(r => r.id));
+        renderRequests();
       } catch (error) {
         showMessage("Could not load requests: " + error.message, true);
       } finally {
@@ -166,7 +314,9 @@
 
     async function updateRequest(request, nextStatus) {
       if (busy) return;
-      if (!confirm(`${nextStatus === "Approved" ? "Approve" : "Reject"} request ${request.request_id}?`)) return;
+      const count = (itemsByRequest.get(request.id) || []).length;
+      const verb = nextStatus === "Approved" ? "Approve" : "Reject";
+      if (!confirm(`${verb} request ${request.request_id} (${count} item(s))?`)) return;
       busy = true;
       refreshButton.disabled = true;
       showMessage("Saving decision...");
@@ -181,7 +331,6 @@
         if (!data || data.length !== 1) {
           throw new Error("No pending request was updated. Check database permissions or current status.");
         }
-        showMessage(`Request ${request.request_id} ${nextStatus.toLowerCase()}.`);
       } catch (error) {
         showMessage("Approval failed: " + error.message, true);
         busy = false;
@@ -189,8 +338,14 @@
         return;
       }
       busy = false;
+      openRows.delete(request.id);
       await loadRequests();
+      showMessage(`Request ${request.request_id} ${nextStatus.toLowerCase()}.` +
+        (nextStatus === "Approved" ? " It is now ready in Material Issuing." : ""));
     }
+
+    searchBox.addEventListener("input", renderRequests);
+    statusFilter.addEventListener("change", renderRequests);
 
     async function start() {
       if (!window.supabase) {
