@@ -47,10 +47,12 @@
     .receipt-link { display: inline-block; padding: 10px 15px; border-radius: 7px; background: #2563eb; color: #fff !important; font-weight: bold; text-decoration: none; }
     .done-banner { margin-top: 16px; padding: 14px 16px; border: 1px solid #0f5132; border-radius: 10px; background: rgba(52, 211, 153, .08); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
     .num { text-align: right; }
+    .pill-unsaved { outline: 1px dashed #fbbf24; outline-offset: 1px; }
+    .unsaved-notice { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: rgba(251, 191, 36, .1); color: #fbbf24; font-weight: bold; }
     .hint { font-size: 12px; color: var(--dpr-muted, #94a3b8); display: block; margin-top: 4px; }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202c">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202d">
 
 </head>
 <body>
@@ -123,11 +125,26 @@
         if (issued < required) return ["Partial", "pill-partial"];
         return ["Complete", "pill-done"];
       }
-      function setPill(pill, issued, required) {
+      function setPill(pill, issued, required, unsaved = false) {
         const [label, cls] = statusOf(issued, required);
-        pill.textContent = label;
-        pill.className = "pill " + cls;
+        pill.textContent = unsaved ? label + " • unsaved" : label;
+        pill.className = "pill " + cls + (unsaved ? " pill-unsaved" : "");
       }
+      function unsavedCount() {
+        let n = 0;
+        current.inputs.forEach(({ input, item }) => { if (input.value !== String(item.issued_quantity ?? 0)) n += 1; });
+        return n;
+      }
+      function refreshUnsavedNotice() {
+        const n = unsavedCount();
+        const box = document.getElementById("unsavedNotice");
+        if (!box) return;
+        box.hidden = n === 0;
+        box.textContent = `${n} item(s) changed but not saved yet. Press Save Changes.`;
+      }
+      window.addEventListener("beforeunload", event => {
+        if (unsavedCount() > 0) { event.preventDefault(); event.returnValue = ""; }
+      });
       function requestStatus(p) {
         if (!p || p.total === 0) return "No items";
         if (p.done === p.total) return "Complete";
@@ -287,7 +304,13 @@
           const full = el("button", "Full", "mini"); full.type = "button";
           full.title = "Fill the full requested quantity";
           full.addEventListener("click", () => { input.value = String(required); input.dispatchEvent(new Event("input")); });
-          input.addEventListener("input", () => input.classList.toggle("changed", input.value !== String(item.issued_quantity ?? 0)));
+          input.addEventListener("input", () => {
+            const changed = input.value !== String(item.issued_quantity ?? 0);
+            input.classList.toggle("changed", changed);
+            const typed = Number(input.value);
+            setPill(pill, changed && Number.isFinite(typed) ? typed : Number(item.issued_quantity ?? 0), required, changed);
+            refreshUnsavedNotice();
+          });
           const actionCell = el("td"); actionCell.append(full);
 
           const tr = el("tr");
@@ -345,6 +368,7 @@
           }
 
           saveAll.disabled = false; fillAll.disabled = false;
+          refreshUnsavedNotice();
           updateProgressFromCurrent();
           fillSelect();
           renderFooter(summary, footer);
@@ -353,7 +377,10 @@
         });
         actions.append(fillAll, saveAll);
 
-        details.append(summary, wrapper, actions, footer);
+        const unsaved = el("p", "", "unsaved-notice");
+        unsaved.id = "unsavedNotice";
+        unsaved.hidden = true;
+        details.append(summary, wrapper, unsaved, actions, footer);
         renderFooter(summary, footer);
         notify("Enter the quantity issued for each item, then press Save Changes.");
       }
@@ -376,7 +403,15 @@
         }
 
         const outstanding = await loadRequests();
-        requestSelect.addEventListener("change", () => { loadDetails().catch(error => notify(error.message, "error")); });
+        let lastSelected = requestSelect.value;
+        requestSelect.addEventListener("change", () => {
+          if (unsavedCount() > 0 && !confirm("You have unsaved changes. Leave this request without saving?")) {
+            requestSelect.value = lastSelected;
+            return;
+          }
+          lastSelected = requestSelect.value;
+          loadDetails().catch(error => notify(error.message, "error"));
+        });
         showCompleted.addEventListener("change", fillSelect);
         app.hidden = false;
         notify(outstanding
