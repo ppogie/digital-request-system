@@ -29,6 +29,17 @@
     #message.error { color: #a1212b; }
     #message.success { color: #12623b; }
     [hidden] { display: none !important; }
+    .req-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0 6px; padding: 16px; border: 1px solid var(--dpr-border, #293548); border-radius: 10px; }
+    .req-info span { display: block; font-size: 12px; color: var(--dpr-muted, #94a3b8); margin-bottom: 4px; }
+    .req-info strong { overflow-wrap: anywhere; }
+    .summary { margin: 14px 0 0; }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; white-space: nowrap; }
+    .pill-none { background: #3b2a12; color: #fbbf24; }
+    .pill-partial { background: #13324a; color: #7dd3fc; }
+    .pill-done { background: #0f3b2e; color: #34d399; }
+    .mini { padding: 8px 12px; border: 1px solid var(--dpr-border, #293548); border-radius: 7px; background: #243247; color: var(--dpr-text, #f1f5f9); font-weight: bold; cursor: pointer; }
+    input.changed { border-color: #2dd4bf; box-shadow: 0 0 0 2px #2dd4bf33; }
+    .issue-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
   </style>
   
 <link rel="stylesheet" href="dpr-theme.css">
@@ -79,10 +90,64 @@
         if (text !== undefined) node.textContent = String(text);
         return node;
       }
+      const currentDetails = { rows: [], inputs: new Map() };
+
+      function formatQty(value) {
+        return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 4 });
+      }
+      function validQty(text, max) {
+        const t = String(text).trim();
+        if (!/^\d+(?:\.\d{1,4})?$/.test(t)) return null;
+        const n = Number(t);
+        return n >= 0 && n <= max ? n : null;
+      }
+      function statusOf(issued, required) {
+        if (issued <= 0) return ["Not issued", "pill-none"];
+        if (issued < required) return ["Partial", "pill-partial"];
+        return ["Complete", "pill-done"];
+      }
+      function setPill(pill, issued, required) {
+        const [label, cls] = statusOf(issued, required);
+        pill.textContent = label;
+        pill.className = "pill " + cls;
+      }
+
+      function renderSummary(box) {
+        box.replaceChildren();
+        const rows = currentDetails.rows;
+        const done = rows.filter(r => Number(r.issued_quantity) >= Number(r.requested_quantity)).length;
+        box.textContent = `${done} of ${rows.length} item(s) fully issued.`;
+      }
+
+      async function saveRows(rowsToSave, requestUuid, summaryBox) {
+        const failures = [];
+        for (const { item, qty } of rowsToSave) {
+          const { data: saved, error } = await db.from("request_details")
+            .update({ issued_quantity: qty })
+            .eq("id", item.id)
+            .eq("request_uuid", requestUuid)
+            .select("id,issued_quantity");
+          if (error || !saved || saved.length !== 1) {
+            failures.push(`${item.materials?.material_code || item.id}: ${error ? error.message : "not updated (check Approved status / Logistic role)"}`);
+            continue;
+          }
+          item.issued_quantity = saved[0].issued_quantity;
+          const entry = currentDetails.inputs.get(item.id);
+          if (entry) {
+            entry.input.value = String(item.issued_quantity);
+            setPill(entry.pill, Number(item.issued_quantity), Number(item.requested_quantity));
+          }
+        }
+        renderSummary(summaryBox);
+        return failures;
+      }
+
       async function loadDetails() {
         details.replaceChildren();
+        currentDetails.rows = [];
+        currentDetails.inputs.clear();
         const requestUuid = requestSelect.value;
-        if (!requestUuid) return;
+        if (!requestUuid) { notify("Choose an Approved request to issue materials."); return; }
         notify("Loading request details...");
         const { data, error } = await db.from("request_details")
           .select("id,request_uuid,requested_quantity,issued_quantity,materials(material_code,material_name,unit)")
@@ -90,61 +155,96 @@
           .order("created_at", { ascending: true });
         if (error) { notify("Could not load materials: " + error.message, "error"); return; }
         if (!data || data.length === 0) {
-          notify("No request details found. Use a newly submitted request with a matching Raw Materials model.");
+          notify("This request has no material items.");
           return;
         }
-        const current = approvedRequests.find(r => r.id === requestUuid);
-        details.append(el("h3", "Request: " + (current ? current.request_id : requestUuid)));
+        currentDetails.rows = data;
+        const current = approvedRequests.find(r => r.id === requestUuid) || {};
+
+        // Request information card
+        const info = el("div"); info.className = "req-info";
+        [["Request ID", current.request_id], ["Date", current.request_date], ["Staff ID", current.staff_id],
+         ["Product Model", current.product_model], ["Production Qty", current.production_quantity],
+         ["Remarks", current.remarks || "-"]].forEach(([k, v]) => {
+          const item = el("div");
+          item.append(el("span", k), el("strong", v ?? "-"));
+          info.append(item);
+        });
+        details.append(info);
+
+        const summary = el("p"); summary.className = "muted summary";
+
         const wrapper = el("div"); wrapper.className = "table-wrap";
         const table = el("table");
         const head = el("tr");
-        ["Material", "Required Qty", "Issued Qty", "Action"].forEach(h => head.append(el("th", h)));
+        ["#", "Material", "Requested", "Issue Qty", "Status", ""].forEach(h => head.append(el("th", h)));
         const thead = el("thead"); thead.append(head); table.append(thead);
         const tbody = el("tbody");
-        data.forEach(item => {
+
+        data.forEach((item, index) => {
           const tr = el("tr");
           const material = item.materials || {};
           const name = [material.material_code, material.material_name].filter(Boolean).join(" — ") || "Unknown material";
           const required = Number(item.requested_quantity);
-          const materialCell = el("td", name);
-          const requiredCell = el("td", `${required} ${material.unit || ""}`);
-          const issuedCell = el("td");
+          const issued = Number(item.issued_quantity ?? 0);
+
           const input = el("input");
           input.type = "number"; input.min = "0"; input.max = String(required);
-          input.step = "0.0001"; input.value = String(item.issued_quantity ?? 0);
+          input.step = "any"; input.value = String(issued);
           input.setAttribute("aria-label", "Issued quantity for " + name);
-          issuedCell.append(input);
-          const actionCell = el("td");
-          const save = el("button", "Save"); save.type = "button"; save.className = "save";
-          save.addEventListener("click", async () => {
-            const qty = Number(input.value);
-            if (input.value.trim() === "" || !Number.isFinite(qty) || qty < 0 || qty > required ||
-                !/^\d+(?:\.\d{1,4})?$/.test(input.value)) {
-              notify("Issued Quantity must be between 0 and Required Qty (up to 4 decimal places).", "error");
-              return;
-            }
-            save.disabled = true;
-            notify("Saving issued quantity...");
-            const { data: saved, error: saveError } = await db.from("request_details")
-              .update({ issued_quantity: qty })
-              .eq("id", item.id)
-              .eq("request_uuid", requestUuid)
-              .select("id,issued_quantity");
-            save.disabled = false;
-            if (saveError) { notify("Could not save: " + saveError.message, "error"); return; }
-            if (!saved || saved.length !== 1) {
-              notify("No row updated. Check that this request is Approved and your account has the Logistic role.", "error");
-              return;
-            }
-            input.value = String(saved[0].issued_quantity);
-            notify("Issued Quantity saved successfully.", "success");
-          });
-          actionCell.append(save);
-          tr.append(materialCell, requiredCell, issuedCell, actionCell);
+          const issueCell = el("td"); issueCell.append(input);
+          if (material.unit) issueCell.append(el("span", " " + material.unit));
+
+          const pill = el("span"); setPill(pill, issued, required);
+          const statusCell = el("td"); statusCell.append(pill);
+
+          const full = el("button", "Full"); full.type = "button"; full.className = "mini";
+          full.title = "Fill the full requested quantity";
+          full.addEventListener("click", () => { input.value = String(required); input.dispatchEvent(new Event("input")); });
+          input.addEventListener("input", () => input.classList.toggle("changed", input.value !== String(item.issued_quantity ?? 0)));
+          const actionCell = el("td"); actionCell.append(full);
+
+          tr.append(el("td", index + 1), el("td", name), el("td", `${formatQty(required)} ${material.unit || ""}`),
+                    issueCell, statusCell, actionCell);
           tbody.append(tr);
+          currentDetails.inputs.set(item.id, { input, pill, item, required });
         });
-        table.append(tbody); wrapper.append(table); details.append(wrapper);
-        notify("Only approved requests can be updated.");
+        table.append(tbody); wrapper.append(table);
+
+        const actions = el("div"); actions.className = "issue-actions";
+        const fillAll = el("button", "Fill All Full"); fillAll.type = "button"; fillAll.className = "mini";
+        fillAll.addEventListener("click", () => {
+          currentDetails.inputs.forEach(({ input, required }) => { input.value = String(required); input.dispatchEvent(new Event("input")); });
+          notify("All quantities filled. Press Save Changes to confirm.");
+        });
+        const saveAll = el("button", "Save Changes"); saveAll.type = "button"; saveAll.className = "save";
+        saveAll.addEventListener("click", async () => {
+          const changes = [];
+          for (const { input, item, required } of currentDetails.inputs.values()) {
+            if (input.value === String(item.issued_quantity ?? 0)) continue;
+            const qty = validQty(input.value, required);
+            if (qty === null) {
+              input.focus();
+              notify(`Issue Qty for ${item.materials?.material_code || "an item"} must be between 0 and ${formatQty(required)} (max 4 decimal places).`, "error");
+              return;
+            }
+            changes.push({ item, qty });
+          }
+          if (!changes.length) { notify("No changes to save."); return; }
+          if (!confirm(`Save issued quantity for ${changes.length} item(s)?`)) return;
+          saveAll.disabled = true; fillAll.disabled = true;
+          notify("Saving...");
+          const failures = await saveRows(changes, requestUuid, summary);
+          saveAll.disabled = false; fillAll.disabled = false;
+          currentDetails.inputs.forEach(({ input }) => input.classList.remove("changed"));
+          if (failures.length) notify("Some items were not saved:\n" + failures.join("\n"), "error");
+          else notify(`${changes.length} item(s) saved successfully.`, "success");
+        });
+        actions.append(fillAll, saveAll);
+
+        details.append(summary, wrapper, actions);
+        renderSummary(summary);
+        notify("Enter the quantity issued for each item, then press Save Changes.");
       }
 
       try {
@@ -164,7 +264,7 @@
           return;
         }
         const { data: requests, error: requestError } = await db.from("requests")
-          .select("id,request_id,product_model,production_quantity,status")
+          .select("id,request_id,request_date,staff_id,product_model,production_quantity,remarks,status")
           .eq("status", "Approved")
           .order("created_at", { ascending: false });
         if (requestError) throw new Error("Could not load approved requests: " + requestError.message);

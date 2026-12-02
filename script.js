@@ -46,6 +46,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   let requests = [];
   let loadingRequest = false;
 
+  // Material catalogue and the items chosen in the request form.
+  let materials = [];
+  const materialByLabel = new Map();
+  const selectedItems = new Map(); // material id -> { material, quantity }
+
   const nav = $("mainNav");
   const main = $("appMain");
   const notice = $("authNotice");
@@ -626,6 +631,280 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   // ==========================================
+  // MATERIAL ITEM PICKER
+  // ==========================================
+
+  const MAX_ITEMS = 100;
+
+  function setItemFeedback(message, kind = "") {
+    const element = $("itemFeedback");
+    if (!element) return;
+    element.textContent = message;
+    element.className = "dpr-items-feedback" + (kind ? " " + kind : "");
+  }
+
+  function materialLabel(material) {
+    const unit = material.unit ? ` (${material.unit})` : "";
+    return `${material.material_code} — ${material.material_name}${unit}`;
+  }
+
+  function formatQty(value) {
+    return Number(value).toLocaleString(undefined, {
+      maximumFractionDigits: 4
+    });
+  }
+
+  // Accepts positive numbers with up to 4 decimal places.
+  function parseQty(raw) {
+    const text = String(raw ?? "").trim();
+    if (!/^\d+(?:\.\d{1,4})?$/.test(text)) return null;
+    const value = Number(text);
+    return value > 0 && Number.isFinite(value) ? value : null;
+  }
+
+  function findTypedMaterial() {
+    const typed = ($("materialSearch")?.value || "").trim();
+    if (!typed) return null;
+
+    if (materialByLabel.has(typed)) return materialByLabel.get(typed);
+
+    // Allow typing only the exact material code.
+    const lower = typed.toLowerCase();
+    return materials.find(m =>
+      String(m.material_code).toLowerCase() === lower
+    ) || null;
+  }
+
+  function updateUnitHint() {
+    const material = findTypedMaterial();
+    setText("materialUnit", material?.unit ? `(${material.unit})` : "");
+  }
+
+  async function loadMaterials() {
+    const search = $("materialSearch");
+    const list = $("materialOptions");
+    if (!search || !list) return;
+
+    try {
+      const { data, error } = await db
+        .from("materials")
+        .select("id,material_code,material_name,unit")
+        .order("material_code", { ascending: true })
+        .limit(5000);
+
+      if (error) throw error;
+
+      materials = data || [];
+      materialByLabel.clear();
+      list.replaceChildren();
+
+      materials.forEach(material => {
+        const label = materialLabel(material);
+        materialByLabel.set(label, material);
+
+        const option = document.createElement("option");
+        option.value = label;
+        list.appendChild(option);
+      });
+
+      search.disabled = materials.length === 0;
+      $("addMaterial").disabled = materials.length === 0;
+      search.placeholder = materials.length
+        ? "Type material code or name"
+        : "No materials available";
+
+      if (!materials.length) {
+        setItemFeedback(
+          "No materials found. Ask Logistic to add materials first.",
+          "error"
+        );
+      }
+
+    } catch (error) {
+      search.placeholder = "Materials unavailable";
+      setItemFeedback(
+        "Could not load materials: " + error.message,
+        "error"
+      );
+    }
+  }
+
+  function renderSelectedItems() {
+    const box = $("selectedItems");
+    if (!box) return;
+
+    box.replaceChildren();
+
+    if (!selectedItems.size) {
+      const empty = document.createElement("p");
+      empty.className = "dpr-items-empty";
+      empty.textContent = "No items added yet.";
+      box.appendChild(empty);
+      return;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "dpr-items-table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "dpr-items-table";
+
+    const thead = document.createElement("thead");
+    const head = document.createElement("tr");
+    ["#", "Code", "Material", "Quantity", "Unit", ""].forEach(title => {
+      const th = document.createElement("th");
+      th.textContent = title;
+      head.appendChild(th);
+    });
+    thead.appendChild(head);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    let index = 0;
+
+    selectedItems.forEach((entry, id) => {
+      index += 1;
+      const { material } = entry;
+      const tr = document.createElement("tr");
+
+      addCell(tr, index);
+      addCell(tr, material.material_code);
+      addCell(tr, material.material_name);
+
+      const qtyCell = document.createElement("td");
+      const qtyInput = document.createElement("input");
+      qtyInput.type = "number";
+      qtyInput.min = "0.0001";
+      qtyInput.step = "any";
+      qtyInput.value = String(entry.quantity);
+      qtyInput.setAttribute(
+        "aria-label",
+        "Quantity for " + material.material_code
+      );
+      qtyInput.addEventListener("change", () => {
+        const qty = parseQty(qtyInput.value);
+        if (qty === null) {
+          qtyInput.value = String(entry.quantity);
+          setItemFeedback(
+            "Quantity must be more than 0 (max 4 decimal places).",
+            "error"
+          );
+          return;
+        }
+        entry.quantity = qty;
+        setItemFeedback("");
+      });
+      qtyCell.appendChild(qtyInput);
+      tr.appendChild(qtyCell);
+
+      addCell(tr, material.unit || "-");
+
+      const actionCell = document.createElement("td");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "dpr-remove-btn";
+      remove.textContent = "Remove";
+      remove.setAttribute(
+        "aria-label",
+        "Remove " + material.material_code
+      );
+      remove.addEventListener("click", () => {
+        selectedItems.delete(id);
+        renderSelectedItems();
+        setItemFeedback(`${material.material_code} removed.`);
+      });
+      actionCell.appendChild(remove);
+      tr.appendChild(actionCell);
+
+      tbody.appendChild(tr);
+    });
+
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    box.appendChild(wrap);
+
+    const count = document.createElement("p");
+    count.className = "dpr-items-count";
+    count.textContent =
+      `${selectedItems.size} item(s) selected.`;
+    box.appendChild(count);
+  }
+
+  function addSelectedItem() {
+    const material = findTypedMaterial();
+
+    if (!material) {
+      setItemFeedback(
+        "Please choose an item from the list.",
+        "error"
+      );
+      $("materialSearch")?.focus();
+      return;
+    }
+
+    const qty = parseQty($("materialQty").value);
+
+    if (qty === null) {
+      setItemFeedback(
+        "Enter a quantity more than 0 (max 4 decimal places).",
+        "error"
+      );
+      $("materialQty")?.focus();
+      return;
+    }
+
+    const existing = selectedItems.get(material.id);
+
+    if (!existing && selectedItems.size >= MAX_ITEMS) {
+      setItemFeedback(
+        `Maximum ${MAX_ITEMS} items per request.`,
+        "error"
+      );
+      return;
+    }
+
+    if (existing) {
+      existing.quantity =
+        Math.round((existing.quantity + qty) * 10000) / 10000;
+      setItemFeedback(
+        `${material.material_code} already in list — ` +
+        `quantity updated to ${formatQty(existing.quantity)}.`,
+        "success"
+      );
+    } else {
+      selectedItems.set(material.id, { material, quantity: qty });
+      setItemFeedback(
+        `${material.material_code} added.`,
+        "success"
+      );
+    }
+
+    $("materialSearch").value = "";
+    $("materialQty").value = "";
+    setText("materialUnit", "");
+    renderSelectedItems();
+    $("materialSearch").focus();
+  }
+
+  function setupItemPicker() {
+    $("addMaterial")?.addEventListener("click", addSelectedItem);
+    $("materialSearch")?.addEventListener("input", updateUnitHint);
+
+    // Pressing Enter in the item fields adds the item
+    // instead of submitting the whole request.
+    ["materialSearch", "materialQty"].forEach(id => {
+      $(id)?.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          addSelectedItem();
+        }
+      });
+    });
+
+    renderSelectedItems();
+  }
+
+  // ==========================================
   // CREATE REQUEST
   // ==========================================
 
@@ -676,8 +955,23 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
 
+    if (!selectedItems.size) {
+      setFeedback(
+        "Please add at least one material item.",
+        true
+      );
+      $("materialSearch")?.focus();
+      return;
+    }
+
+    const items = [...selectedItems.values()].map(entry => ({
+      material_id: entry.material.id,
+      quantity: entry.quantity
+    }));
+
     const confirmed = window.confirm(
-      `Submit Production Request ${requestId}?`
+      `Submit Production Request ${requestId} ` +
+      `with ${items.length} item(s)?`
     );
 
     if (!confirmed) return;
@@ -688,37 +982,51 @@ document.addEventListener("DOMContentLoaded", async () => {
     setFeedback("Submitting request...");
 
     try {
-      const { error } = await db
-        .from("requests")
-        .insert({
-          request_id: requestId,
-          request_date: requestDate,
-          requested_by: user.id,
-          staff_id: staffId,
-          product_model: productModel,
-          production_quantity: quantity,
-          remarks,
-          status: "Pending"
-        });
+      // Saves the request and its items together in one
+      // database transaction (see sql/ folder).
+      const { error } = await db.rpc(
+        "create_request_with_items",
+        {
+          p_request_id: requestId,
+          p_request_date: requestDate,
+          p_staff_id: staffId,
+          p_product_model: productModel,
+          p_production_quantity: quantity,
+          p_remarks: remarks || null,
+          p_items: items
+        }
+      );
 
       if (error) throw error;
 
       requestForm.reset();
       $("requestDate").value = today();
+      selectedItems.clear();
+      renderSelectedItems();
+      setItemFeedback("");
 
       setFeedback(
-        `Request ${requestId} submitted successfully!`
+        `Request ${requestId} submitted successfully ` +
+        `with ${items.length} item(s)!`
       );
 
       await loadRequests();
 
     } catch (error) {
-      setFeedback(
-        error.code === "23505"
-          ? "Request ID already exists."
-          : "Submission failed: " + error.message,
-        true
-      );
+      let message = "Submission failed: " + error.message;
+
+      if (error.code === "23505") {
+        message = "Request ID already exists.";
+      } else if (
+        error.code === "PGRST202" ||
+        error.code === "42883"
+      ) {
+        message =
+          "Database is not updated yet. Run " +
+          "sql/001_request_items.sql in Supabase SQL Editor.";
+      }
+
+      setFeedback(message, true);
 
     } finally {
       loadingRequest = false;
@@ -810,6 +1118,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (role === "Production") {
         submitButton.disabled = false;
 
+        setupItemPicker();
+
         requestForm.addEventListener(
           "submit",
           submitRequest
@@ -823,7 +1133,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       await Promise.allSettled([
         loadRequests(),
         loadReceivingCount(),
-        loadReturnCounts()
+        loadReturnCounts(),
+        role === "Production" ? loadMaterials() : null
       ]);
 
       console.log(
