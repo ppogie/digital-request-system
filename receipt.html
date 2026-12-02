@@ -38,7 +38,7 @@
     @media (max-width: 650px) { .meta { grid-template-columns: 1fr; } .card { padding: 18px; } }
   </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202b">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202c">
 
 </head>
 <body>
@@ -275,6 +275,13 @@
       }
       refreshBtn.disabled = false;
       await loadRequests();
+
+      // Opened from Material Issuing: select that request straight away.
+      const wanted = new URLSearchParams(window.location.search).get("request");
+      if (wanted && approved.some(r => r.id === wanted)) {
+        select.value = wanted;
+        await loadSummary();
+      }
     });
   </script>
 </body>
