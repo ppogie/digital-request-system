@@ -9,8 +9,8 @@
 
   <title>Digital Production Request System</title>
 
-  <link rel="stylesheet" href="style.css?v=20261202i">
-  <link rel="stylesheet" href="dpr-theme.css?v=20261202i">
+  <link rel="stylesheet" href="style.css?v=20261202k">
+  <link rel="stylesheet" href="dpr-theme.css?v=20261202k">
 
   <link rel="icon" href="data:,">
 
@@ -802,51 +802,39 @@
             <h3 class="dpr-items-title">Items</h3>
 
             <p class="dpr-items-hint">
-              Type a material code or name, enter the
-              quantity, then press <strong>Add Item</strong>.
-              Repeat for every material you need.
+              Fill one material per row. Press <strong>+ Add Row</strong>
+              (or Enter in the quantity box) for the next material.
             </p>
 
-            <div class="dpr-items-add">
+            <datalist id="materialOptions"></datalist>
 
-              <div class="form-group dpr-items-search">
-                <label for="materialSearch">Material</label>
-                <input type="text"
-                       id="materialSearch"
-                       list="materialOptions"
-                       placeholder="Loading materials..."
-                       autocomplete="off"
-                       disabled>
-                <datalist id="materialOptions"></datalist>
-              </div>
+            <div class="dpr-items-table-wrap">
+              <table class="dpr-items-table dpr-entry-table">
+                <thead>
+                  <tr>
+                    <th class="col-no">#</th>
+                    <th>Material</th>
+                    <th class="col-supplier">Supplier</th>
+                    <th class="col-qty">Quantity</th>
+                    <th class="col-unit">Unit</th>
+                    <th class="col-remove"></th>
+                  </tr>
+                </thead>
+                <tbody id="itemRows"></tbody>
+              </table>
+            </div>
 
-              <div class="form-group dpr-items-qty">
-                <label for="materialQty">
-                  Quantity <span id="materialUnit"></span>
-                </label>
-                <input type="number"
-                       id="materialQty"
-                       min="0.0001"
-                       step="any"
-                       inputmode="decimal"
-                       placeholder="0">
-              </div>
-
-              <button type="button"
-                      id="addMaterial"
-                      class="dpr-add-btn"
-                      disabled>
-                + Add Item
+            <div class="dpr-items-footer">
+              <button type="button" id="addRow" class="dpr-add-btn" disabled>
+                + Add Row
               </button>
-
+              <span id="itemCount" class="dpr-items-count"></span>
             </div>
 
             <p id="itemFeedback"
                class="dpr-items-feedback"
                role="status"
                aria-live="polite"></p>
-
-            <div id="selectedItems"></div>
 
           </div>
 
@@ -991,7 +979,7 @@
      EXISTING SCRIPT.JS V8
      ===================================== -->
 
-<script defer src="script.js?v=20261202i"></script>
+<script defer src="script.js?v=20261202k"></script>
 
 </body>
 </html>

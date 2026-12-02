@@ -960,3 +960,67 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =====================================
+   ITEM ENTRY TABLE (one material per row)
+   ===================================== */
+
+.dpr-entry-table { min-width: 640px; }
+.dpr-entry-table td { padding: 8px 10px; }
+.dpr-entry-table .col-no { width: 40px; }
+.dpr-entry-table .col-supplier { width: 120px; }
+.dpr-entry-table .col-qty { width: 140px; }
+.dpr-entry-table .col-unit { width: 70px; }
+.dpr-entry-table .col-remove { width: 48px; }
+.dpr-entry-table .item-no { color: #94a3b8; }
+.dpr-entry-table .item-supplier,
+.dpr-entry-table .item-unit { color: #94a3b8; font-size: 13px; }
+
+.dpr-entry-table input.item-material,
+.dpr-entry-table input.item-qty {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #334155;
+  border-radius: 9px;
+  background: var(--input, #101b2d);
+  color: white;
+}
+
+.dpr-entry-table input.item-qty { text-align: right; }
+.dpr-entry-table input.invalid { border-color: #f43f5e !important; }
+
+.item-remove {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #334155;
+  border-radius: 9px;
+  background: transparent;
+  color: #fda4af;
+  cursor: pointer;
+}
+
+.item-remove:hover:not(:disabled) { background: #4c1220; }
+.item-remove:disabled { opacity: .3; cursor: not-allowed; }
+
+.dpr-items-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.dpr-items-footer .dpr-add-btn { padding: 10px 16px; }
+
+@media (max-width: 720px) {
+  .dpr-entry-table { min-width: 0; }
+  .dpr-entry-table thead { display: none; }
+  .dpr-entry-table tr { display: grid; grid-template-columns: 28px 1fr 40px; gap: 6px 8px; padding: 10px 0; border-bottom: 1px solid #293548; }
+  .dpr-entry-table td { padding: 0; border: 0 !important; }
+  .dpr-entry-table td:nth-child(2) { grid-column: 2; }
+  .dpr-entry-table td:nth-child(3) { grid-column: 2; }
+  .dpr-entry-table td:nth-child(4) { grid-column: 2; }
+  .dpr-entry-table td:nth-child(5) { display: none; }
+  .dpr-entry-table td:nth-child(6) { grid-column: 3; grid-row: 1; }
+}
