@@ -675,6 +675,192 @@ body > main.card::before {
   .dpr-stat .number, .stat-value, .em-stat strong { font-size: 24px !important; }
 }
 
+/* =====================================================================
+   PHONE LAYOUT (screens up to 760px wide)
+   Works together with mobile.js.
+   ===================================================================== */
+
+.m-menu-btn { display: none; }
+
+@media (max-width: 760px) {
+
+  /* Inputs: 16px stops iPhone from zooming in when a box is tapped */
+  input:not([type=checkbox]):not([type=radio]), select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* ---- Sidebar becomes a slim bar with a Menu button ---- */
+  .sidebar, .em-sidebar, #mainNav.sidebar {
+    position: sticky !important;
+    top: 0;
+    z-index: 50;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex: none !important;
+    padding: 10px 14px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--v2-border-soft) !important;
+    overflow: visible !important;
+  }
+
+  .m-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 2;
+    padding: 9px 14px;
+    border: 1px solid var(--v2-border);
+    border-radius: 10px;
+    background: #18243a;
+    color: var(--v2-text);
+    font: 600 14px var(--v2-font);
+    cursor: pointer;
+  }
+
+  .sidebar .brand {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 38px;
+    padding-right: 110px !important;
+  }
+  .sidebar .brand::before { width: 34px; height: 34px; margin: 0; flex: none; font-size: 12px; }
+  .sidebar .brand h2 { margin: 0 !important; font-size: 15px !important; line-height: 1.25 !important; }
+  .sidebar .brand h2 br { display: none; }
+  .sidebar .brand p { display: none !important; }
+
+  .em-sidebar { display: flex !important; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .em-sidebar::before { width: 34px; height: 34px; margin: 0 !important; font-size: 12px; }
+  .em-sidebar > h2 { margin: 0 !important; font-size: 15px !important; padding-right: 110px; }
+  .em-sidebar > p { display: none !important; }
+
+  /* Menu links: hidden until the Menu button is pressed */
+  .sidebar-nav, .side-menu, .em-nav, .sidebar-footer,
+  .sidebar .logout-button, .sidebar > .logout-btn,
+  body #mainNav .sidebar-nav, body #mainNav .sidebar-footer {
+    display: none !important;
+  }
+
+  body.m-nav-open .sidebar-nav,
+  body.m-nav-open .side-menu,
+  body.m-nav-open .em-nav,
+  body.m-nav-open #mainNav .sidebar-nav {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    width: 100%;
+    flex-basis: 100%;
+    margin: 12px 0 4px !important;
+    overflow: visible !important;
+  }
+
+  body.m-nav-open .sidebar .logout-button {
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+  }
+
+  body.m-nav-open .sidebar-footer,
+  body.m-nav-open #mainNav .sidebar-footer,
+  body.m-nav-open .sidebar > .logout-btn {
+    display: block !important;
+  }
+
+  body.m-nav-open .sidebar-footer,
+  body.m-nav-open #mainNav .sidebar-footer,
+  body.m-nav-open .sidebar .logout-button,
+  body.m-nav-open .sidebar > .logout-btn {
+    width: 100%;
+    margin-top: 6px !important;
+    padding-top: 0 !important;
+  }
+
+  body.m-nav-open .sidebar-nav a,
+  body.m-nav-open .side-menu a,
+  body.m-nav-open .em-nav a {
+    white-space: normal !important;
+    padding: 12px 14px !important;
+  }
+
+  /* Dashboard: the brand is already in the bar, keep just "Signed in as" */
+  .topbar { position: static !important; padding: 14px 16px !important; }
+  .topbar h1 { display: none !important; }
+
+  /* ---- Tables become cards (one card per row) ---- */
+  table.m-cards { min-width: 0 !important; width: 100% !important; }
+  table.m-cards > thead { display: none !important; }
+  table.m-cards > tbody, table.m-cards > tbody > tr { display: block !important; width: 100%; }
+
+  table.m-cards > tbody > tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--v2-border-soft);
+  }
+
+  table.m-cards > tbody > tr > td {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 5px 0 !important;
+    border: 0 !important;
+    text-align: right !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  table.m-cards > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    color: var(--v2-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    text-align: left;
+  }
+
+  table.m-cards > tbody > tr > td[data-label=""]::before { content: none; }
+  table.m-cards > tbody > tr > td[data-label=""] { justify-content: flex-end; }
+
+  /* first cell = title of the card */
+  table.m-cards > tbody > tr > td:first-child:not(.m-full) {
+    font-weight: 700;
+    color: var(--v2-text) !important;
+  }
+
+  /* full-width rows (messages, expanded item lists) */
+  table.m-cards > tbody > tr > td.m-full {
+    display: block !important;
+    text-align: left !important;
+  }
+
+  table.m-cards .actions { flex-wrap: wrap; justify-content: flex-end; }
+
+  .table-wrap, .table-container, .table-wrapper, .em-table-wrap,
+  .dpr-history-wrap, .dpr-items-table-wrap {
+    overflow-x: visible !important;
+  }
+
+  /* Approval / history toolbars stack */
+  .filters, .history-toolbar, .em-toolbar, .tools { flex-direction: column; align-items: stretch !important; }
+  .filters > *, .history-toolbar > *, .em-toolbar > *, .tools > * {
+    width: 100%;
+    max-width: none !important;
+    flex: none !important;
+    min-height: 0;
+  }
+}
+
 /* ---------- Keep hidden things hidden ----------
    Some rules above force "display" with !important (e.g. sidebar links).
    This stronger rule makes sure anything marked hidden (like menu links
