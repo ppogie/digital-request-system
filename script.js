@@ -688,7 +688,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const { data, error } = await db
         .from("materials")
-        .select("id,material_code,material_name,unit")
+        .select("material_id,material_code,material_name,unit")
         .order("material_code", { ascending: true })
         .limit(5000);
 
@@ -853,7 +853,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
 
-    const existing = selectedItems.get(material.id);
+    const existing = selectedItems.get(material.material_id);
 
     if (!existing && selectedItems.size >= MAX_ITEMS) {
       setItemFeedback(
@@ -872,7 +872,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         "success"
       );
     } else {
-      selectedItems.set(material.id, { material, quantity: qty });
+      selectedItems.set(material.material_id, { material, quantity: qty });
       setItemFeedback(
         `${material.material_code} added.`,
         "success"
@@ -965,7 +965,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const items = [...selectedItems.values()].map(entry => ({
-      material_id: entry.material.id,
+      material_id: entry.material.material_id,
       quantity: entry.quantity
     }));
 
