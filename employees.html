@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Employee Management | DPR</title>
 
-<link rel="stylesheet" href="dpr-theme.css?v=20261202q">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202r">
 
 <style>
 * { box-sizing: border-box; }
@@ -209,7 +209,7 @@ body {
 }
 </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202q">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202r">
 
 </head>
 
@@ -385,14 +385,15 @@ body {
 
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
+<script src="config.js?v=1"></script>
 
 <script>
 const SUPABASE_URL =
-  "https://swyzpswrncaghdfnphhc.supabase.co";
+  window.DPR_CONFIG.supabaseUrl;
 
 const SUPABASE_KEY =
-  "sb_publishable_Rek9NATddqXIwNN0UQ6cUw_Iuh5aRoE";
+  window.DPR_CONFIG.supabaseKey;
 
 const db = window.supabase.createClient(
   SUPABASE_URL, SUPABASE_KEY

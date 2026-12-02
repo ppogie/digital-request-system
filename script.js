@@ -33,10 +33,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ==========================================
 
   const SUPABASE_URL =
-    "https://swyzpswrncaghdfnphhc.supabase.co";
+    window.DPR_CONFIG.supabaseUrl;
 
   const SUPABASE_KEY =
-    "sb_publishable_Rek9NATddqXIwNN0UQ6cUw_Iuh5aRoE";
+    window.DPR_CONFIG.supabaseKey;
 
   const $ = id => document.getElementById(id);
 
@@ -44,6 +44,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let user;
   let role;
   let requests = [];
+  const requestItems = new Map();   // request uuid -> [items]
+  const openHistory = new Set();    // request uuids with items shown
   let loadingRequest = false;
 
   // Material catalogue and the items chosen in the request form.
@@ -332,6 +334,76 @@ document.addEventListener("DOMContentLoaded", async () => {
     return cell;
   }
 
+  function buildItemsRow(request, lines) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 7;
+
+    const box = document.createElement("div");
+    box.className = "dpr-history-items";
+
+    if (request.short_closed_at) {
+      const note = document.createElement("p");
+      note.className = "dpr-history-note";
+      note.textContent = "Closed – Short Issue. Reason: " + (request.short_reason || "-");
+      box.appendChild(note);
+    }
+
+    if (!lines.length) {
+      const p = document.createElement("p");
+      p.textContent = "No material items recorded for this request.";
+      box.appendChild(p);
+    } else {
+      const table = document.createElement("table");
+      table.className = "dpr-items-table";
+      const head = document.createElement("tr");
+      ["Material", "Requested", "Issued", "Balance", "Unit"].forEach(h => {
+        const th = document.createElement("th");
+        th.textContent = h;
+        head.appendChild(th);
+      });
+      const thead = document.createElement("thead");
+      thead.appendChild(head);
+      table.appendChild(thead);
+      const body = document.createElement("tbody");
+      lines.forEach(line => {
+        const r = document.createElement("tr");
+        const m = line.materials || {};
+        const requested = Number(line.requested_quantity) || 0;
+        const issued = Number(line.issued_quantity) || 0;
+        const balance = Math.max(0, requested - issued);
+        addCell(r, [m.material_code, m.material_name].filter(Boolean).join(" — ") || "-");
+        addCell(r, formatQty(requested));
+        addCell(r, formatQty(issued));
+        const bal = addCell(r, balance ? formatQty(balance) : "-");
+        if (balance) bal.style.color = request.short_closed_at ? "#fda4af" : "#fbbf24";
+        addCell(r, m.unit || "");
+        body.appendChild(r);
+      });
+      table.appendChild(body);
+      box.appendChild(table);
+    }
+
+    td.appendChild(box);
+    tr.appendChild(td);
+    return tr;
+  }
+
+  async function loadRequestItems(ids) {
+    requestItems.clear();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await db
+        .from("request_details")
+        .select("request_uuid,requested_quantity,issued_quantity,materials(material_code,material_name,unit)")
+        .in("request_uuid", ids.slice(i, i + 100));
+      if (error) throw error;
+      (data || []).forEach(line => {
+        if (!requestItems.has(line.request_uuid)) requestItems.set(line.request_uuid, []);
+        requestItems.get(line.request_uuid).push(line);
+      });
+    }
+  }
+
   function renderRequests() {
     const list = $("requestList");
     if (!list) return;
@@ -388,9 +460,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       "Request ID",
       "Date",
       "Staff ID",
-      "Product Model",
-      "Quantity",
-      "Status"
+      "Items",
+      "Issued",
+      "Status",
+      ""
     ].forEach(title => {
       const th = document.createElement("th");
       th.textContent = title;
@@ -408,10 +481,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       [
         item.request_id,
         item.request_date,
-        item.staff_id,
-        item.product_model,
-        item.production_quantity
+        item.staff_id
       ].forEach(value => addCell(tr, value));
+
+      const lines = requestItems.get(item.id) || [];
+      const fully = lines.filter(l =>
+        Number(l.issued_quantity) >= Number(l.requested_quantity)).length;
+      addCell(tr, lines.length);
+      addCell(tr, lines.length ? `${fully} / ${lines.length} fully issued` : "-");
 
       const statusCell = document.createElement("td");
 
@@ -435,7 +512,26 @@ document.addEventListener("DOMContentLoaded", async () => {
         statusCell.appendChild(shortBadge);
       }
       tr.appendChild(statusCell);
+
+      const viewCell = document.createElement("td");
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "dpr-add-btn";
+      view.style.padding = "6px 12px";
+      view.textContent = openHistory.has(item.id) ? "Hide" : "View Items";
+      view.addEventListener("click", () => {
+        if (openHistory.has(item.id)) openHistory.delete(item.id);
+        else openHistory.add(item.id);
+        renderRequests();
+      });
+      viewCell.appendChild(view);
+      tr.appendChild(viewCell);
+
       tbody.appendChild(tr);
+
+      if (openHistory.has(item.id)) {
+        tbody.appendChild(buildItemsRow(item, lines));
+      }
     });
 
     table.appendChild(tbody);
@@ -489,7 +585,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     try {
       const baseColumns =
-        "request_id,request_date,requested_by," +
+        "id,request_id,request_date,requested_by," +
         "staff_id,product_model,production_quantity," +
         "status,created_at";
 
@@ -515,6 +611,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (error) throw error;
 
       requests = data || [];
+
+      try {
+        await loadRequestItems(requests.map(r => r.id).filter(Boolean));
+      } catch (itemError) {
+        console.warn("Request items unavailable:", itemError.message);
+      }
 
       updateRequestCounters();
       renderRequests();

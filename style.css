@@ -861,12 +861,6 @@ textarea {
   line-height: 1.5;
 }
 
-.dpr-items-add {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px auto;
-  gap: 12px;
-  align-items: end;
-}
 
 .dpr-add-btn,
 .dpr-remove-btn {
@@ -955,11 +949,6 @@ textarea {
   font-size: 13px;
 }
 
-@media (max-width: 720px) {
-  .dpr-items-add {
-    grid-template-columns: 1fr;
-  }
-}
 
 
 /* =====================================
@@ -1024,3 +1013,9 @@ textarea {
   .dpr-entry-table td:nth-child(5) { display: none; }
   .dpr-entry-table td:nth-child(6) { grid-column: 3; grid-row: 1; }
 }
+
+
+/* Request History: items under a request */
+.dpr-history-items { padding: 6px 4px 14px; }
+.dpr-history-items .dpr-items-table { min-width: 0; }
+.dpr-history-note { margin: 0 0 10px; color: #fda4af; font-size: 14px; }

@@ -8,7 +8,8 @@
 
   <title>Production Receiving | Digital Production Request</title>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
+<script src="config.js?v=1"></script>
 
   <style>
     :root {
@@ -418,7 +419,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="dpr-theme.css?v=20261202q">
+  <link rel="stylesheet" href="dpr-theme.css?v=20261202r">
 </head>
 
 <body>
@@ -693,10 +694,10 @@
   "use strict";
 
   const SUPABASE_URL =
-    "https://swyzpswrncaghdfnphhc.supabase.co";
+    window.DPR_CONFIG.supabaseUrl;
 
   const SUPABASE_KEY =
-    "sb_publishable_Rek9NATddqXIwNN0UQ6cUw_Iuh5aRoE";
+    window.DPR_CONFIG.supabaseKey;
 
   const db = window.supabase.createClient(
     SUPABASE_URL,
