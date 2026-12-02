@@ -2,7 +2,7 @@
 -- DIGITAL PRODUCTION REQUEST
 -- Migration 006: link employees to login accounts (by email)
 --
--- RUN AFTER 004_admin_role.sql
+-- HOW TO RUN
 --   Supabase Dashboard -> SQL Editor -> New query -> paste -> Run
 --
 -- WHAT IT DOES
@@ -11,11 +11,10 @@
 --        active Production employee  -> role Production
 --        active Logistic employee    -> role Logistic
 --        inactive / removed / unlinked -> role Staff
---      Admin accounts are never changed.
 --      This happens when the employee is saved AND when a new login
 --      account is created later with that email.
---   3. employee_accounts(): lets the Admin see which employee emails
---      already have a login account.
+--   3. employee_accounts(): lets Logistic (who manages employees) see
+--      which employee emails already have a login account.
 --
 -- Safe to run more than once.
 -- =====================================================================
@@ -63,8 +62,7 @@ begin
   set role = coalesce(public.employee_role_for_email(p_email), 'Staff')
   from auth.users u
   where u.id = p.id
-    and lower(u.email) = lower(p_email)
-    and p.role is distinct from 'Admin';
+    and lower(u.email) = lower(p_email);
 end;
 $$;
 
@@ -102,9 +100,6 @@ declare
   v_email text;
   v_role  text;
 begin
-  if new.role = 'Admin' then
-    return new;
-  end if;
   select email into v_email from auth.users where id = new.id;
   v_role := public.employee_role_for_email(v_email);
   if v_role is not null then
@@ -120,7 +115,7 @@ before insert on public.profiles
 for each row execute function public.profiles_before_insert_role();
 
 
--- 3. Admin view: which employee emails have a login account ---------------
+-- 3. Logistic view: which employee emails have a login account ------------
 create or replace function public.employee_accounts()
 returns table (email text, role text)
 language sql
@@ -132,7 +127,10 @@ as $$
   from public.employees e
   join auth.users u on lower(u.email) = lower(e.email)
   left join public.profiles p on p.id = u.id
-  where public.is_admin();
+  where exists (
+    select 1 from public.profiles me
+    where me.id = auth.uid() and me.role = 'Logistic'
+  );
 $$;
 
 revoke all on function public.employee_accounts() from public, anon;

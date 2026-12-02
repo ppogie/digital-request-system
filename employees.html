@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Employee Management | DPR</title>
 
-<link rel="stylesheet" href="dpr-theme.css?v=20261202m">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202o">
 
 <style>
 * { box-sizing: border-box; }
@@ -209,7 +209,7 @@ body {
 }
 </style>
   
-<link rel="stylesheet" href="dpr-theme.css?v=20261202m">
+<link rel="stylesheet" href="dpr-theme.css?v=20261202o">
 
 </head>
 
@@ -226,6 +226,22 @@ body {
     Dashboard
   </a>
 
+  <a href="index.html#history">
+    Request History
+  </a>
+
+  <a href="logistic.html">
+    Logistic Approval
+  </a>
+
+  <a href="issuing.html">
+    Material Issuing
+  </a>
+
+  <a href="receipt.html">
+    Email Receipt
+  </a>
+
   <a href="employees.html" class="active">
     Employee Management
   </a>
@@ -240,7 +256,7 @@ body {
     <div>
       <h1>Employee Management</h1>
       <p class="em-muted">
-        Admin only — manage Logistic and Production employees
+        Logistic only — manage Logistic and Production employees
       </p>
       <p class="em-muted" id="roleInfo">
         Checking login...
@@ -418,18 +434,18 @@ async function init() {
   }
 
  
-canManage = profile.role === "Admin";
+canManage = profile.role === "Logistic";
 
 // Display login role
 el("roleInfo").textContent =
   `${user.email} | Role: ${profile.role}`;
 
-// Employee Management is for the Admin account only.
+// Employee Management is for Logistic only.
 if (!canManage) {
   document.querySelectorAll(".em-stats, .em-card, .em-toolbar")
     .forEach(node => { node.hidden = true; });
   el("addBtn").hidden = true;
-  showMessage("Access denied. Employee Management is for the Admin account only.", true);
+  showMessage("Access denied. Employee Management is for Logistic users only.", true);
   return;
 }
 
@@ -451,7 +467,7 @@ async function loadEmployees() {
 
   employees = data || [];
 
-  // Which employee emails already have a login account (Admin only, sql/006).
+  // Which employee emails already have a login account (Logistic only, sql/006).
   accountStatus = new Map();
   accountStatusLoaded = false;
   if (canManage) {

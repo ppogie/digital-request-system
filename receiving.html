@@ -418,7 +418,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="dpr-theme.css?v=20261202m">
+  <link rel="stylesheet" href="dpr-theme.css?v=20261202o">
 </head>
 
 <body>
@@ -476,6 +476,12 @@
          data-roles="Logistic"
          data-icon="email">
         Email Receipt
+      </a>
+
+      <a href="employees.html"
+         data-roles="Logistic"
+         data-icon="employees">
+        Employee Management
       </a>
 
       <a href="material-return.html"
@@ -1121,6 +1127,22 @@
     return cell;
   }
 
+  // Turn account IDs into "Name (Employee ID)" using sql/009.
+  // Falls back to a short ID if that function is not installed yet.
+  async function lookupNames(ids) {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const names = new Map();
+    if (!unique.length) return names;
+    const { data, error } = await db.rpc("user_display_names", { p_ids: unique });
+    if (!error) (data || []).forEach(r => names.set(r.user_id, r.display_name));
+    return names;
+  }
+
+  function nameFor(names, id) {
+    if (!id) return "-";
+    return names.get(id) || "User " + String(id).slice(0, 8);
+  }
+
   async function loadHistory() {
     const body = $("historyBody");
 
@@ -1179,6 +1201,8 @@
 
     body.replaceChildren();
 
+    const names = await lookupNames((data || []).map(r => r.received_by));
+
     if (!data || data.length === 0) {
       const tr = document.createElement("tr");
       addCell(
@@ -1210,8 +1234,8 @@
       addCell(
         tr,
         record.received_by === currentUser.id
-          ? "You"
-          : record.received_by.slice(0, 8)
+          ? `You — ${nameFor(names, record.received_by)}`
+          : nameFor(names, record.received_by)
       );
 
       addCell(
