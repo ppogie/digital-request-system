@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laporan | Digital Production Request</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
+<script src="config.js?v=1"></script>
+<script src="mobile.js?v=1" defer></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0b1120; color: #f1f5f9; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+    [hidden] { display: none !important; }
+
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 245px; flex: none; padding: 22px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .sidebar .brand { padding: 0 8px 16px; }
+    .sidebar .brand h2 { margin: 0; font-size: 16px; }
+    .sidebar .brand p { margin: 4px 0 0; font-size: 12px; }
+    .side-menu { display: flex; flex-direction: column; gap: 4px; }
+    .side-menu a { text-decoration: none; }
+    .logout-button { margin-top: 12px; padding: 11px 14px; text-align: left; cursor: pointer; font: inherit; }
+
+    main { flex: 1; min-width: 0; padding: 28px clamp(16px, 3vw, 36px) 48px; display: flex; flex-direction: column; gap: 20px; }
+    .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+    .page-head h1 { margin: 0; }
+    .page-head p { margin: 6px 0 0; font-size: 14px; }
+
+    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .filters label { display: flex; flex-direction: column; gap: 6px; }
+    .filters input, .filters select { min-height: 44px; padding: 0 12px; }
+
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .kpi { padding: 18px 20px; }
+    .kpi span { display: block; font-size: 13px; color: #8fa1b9; }
+    .kpi strong { display: block; margin-top: 6px; font-size: 30px; font-variant-numeric: tabular-nums; }
+    .kpi small { display: block; margin-top: 4px; font-size: 12px; color: #8fa1b9; }
+
+    .card { padding: 20px 22px; }
+    .card h2 { margin: 0; font-size: 17px; }
+    .card .sub { margin: 4px 0 14px; font-size: 13px; color: #8fa1b9; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: #cbd5e1; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+
+    .bars-scroll { overflow-x: auto; margin-top: 18px; }
+    .bars { min-width: 620px; height: 240px; display: flex; align-items: flex-end; gap: 12px; border-bottom: 1px solid #24324a; padding: 0 4px; }
+    .bar-group { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
+    .bar { width: 26%; border-radius: 4px 4px 0 0; min-height: 2px; }
+    .bar-labels { min-width: 620px; display: flex; gap: 12px; padding: 8px 4px 0; }
+    .bar-labels div { flex: 1; text-align: center; font-size: 11px; color: #8fa1b9; line-height: 1.35; overflow-wrap: anywhere; }
+    .bar-labels strong { display: block; color: #cbd5e1; font-size: 12px; }
+
+    .hbar-row { display: flex; flex-direction: column; gap: 6px; }
+    .hbar-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+    .hbar-top span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .track { height: 9px; border-radius: 999px; background: #1b2840; }
+    .track i { display: block; height: 100%; border-radius: 999px; }
+    .list { display: flex; flex-direction: column; gap: 12px; }
+
+    .trend svg { width: 100%; height: auto; display: block; }
+    .axis { display: flex; justify-content: space-between; font-size: 11px; color: #8fa1b9; margin-top: 6px; }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .empty { padding: 28px 12px; text-align: center; color: #8fa1b9; font-size: 14px; }
+    #status { margin: 0; padding: 12px 16px; border-radius: 10px; }
+    #status:empty { display: none; }
+
+    .export-btn { min-height: 44px; padding: 0 18px !important; border-radius: 10px !important; font-size: 14px !important; display: inline-flex !important; align-items: center; }
+
+    @media (max-width: 760px) {
+      .layout { flex-direction: column; }
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .kpi { padding: 14px; }
+      .kpi strong { font-size: 24px; }
+      .export-btn { width: 100%; justify-content: center; }
+    }
+  </style>
+  <link rel="stylesheet" href="dpr-theme.css?v=20261203a">
+</head>
+
+<body>
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <h2>Digital Production Request</h2>
+      <p>Raw Material Request System</p>
+    </div>
+
+    <nav class="side-menu" aria-label="Menu">
+      <a href="index.html" data-roles="Production,Logistic">Dashboard</a>
+      <a href="index.html#request" data-roles="Production">Create Request</a>
+      <a href="index.html#history" data-roles="Production,Logistic">Request History</a>
+      <a href="receiving.html" data-roles="Production,Logistic">Production Receiving</a>
+      <a href="logistic.html" data-roles="Logistic">Logistic Approval</a>
+      <a href="issuing.html" data-roles="Logistic">Material Issuing</a>
+      <a href="receipt.html" data-roles="Logistic">Email Receipt</a>
+      <a href="employees.html" data-roles="Logistic">Employee Management</a>
+      <a href="material-return.html" data-roles="Production,Logistic">Material Return</a>
+      <a href="reports.html" data-roles="Production,Logistic" class="active" aria-current="page">Laporan</a>
+    </nav>
+
+    <button class="logout-button" type="button" id="logoutButton">Logout</button>
+  </aside>
+
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Laporan Material</h1>
+        <p class="muted" id="scopeText">Jejak kuantiti diminta, dikeluarkan dan diterima.</p>
+      </div>
+      <button type="button" class="secondary export-btn" id="exportBtn" disabled>Export Excel (CSV)</button>
+    </div>
+
+    <p id="status" class="message" role="status" aria-live="polite">Loading...</p>
+
+    <div id="app" hidden>
+      <div class="filters">
+        <label>Dari tarikh<input type="date" id="fromDate"></label>
+        <label>Hingga tarikh<input type="date" id="toDate"></label>
+        <label>Supplier<select id="supplierFilter"><option value="">Semua supplier</option></select></label>
+        <label>Group<select id="groupFilter"><option value="">Semua group</option></select></label>
+        <label>Material<select id="materialFilter"><option value="">Semua material</option></select></label>
+      </div>
+
+      <div class="kpis" style="margin-top: 20px">
+        <div class="kpi stat"><span>Jumlah request</span><strong id="kRequests">0</strong><small id="kRequestsNote">-</small></div>
+        <div class="kpi stat"><span>Fully issued</span><strong id="kFully" style="color:#2dd4bf">0%</strong><small id="kFullyNote">-</small></div>
+        <div class="kpi stat"><span>Closed – Short</span><strong id="kShort" style="color:#fb923c">0</strong><small id="kShortNote">-</small></div>
+        <div class="kpi stat"><span>Belum diterima</span><strong id="kPending" style="color:#fbbf24">0</strong><small>baris item dikeluarkan, belum confirm terima</small></div>
+      </div>
+
+      <section class="card" style="margin-top: 20px">
+        <div class="card-head">
+          <h2>Diminta vs Dikeluarkan vs Diterima</h2>
+          <div class="legend">
+            <span><i style="background:#e2e8f0"></i>Diminta</span>
+            <span><i style="background:#2dd4bf"></i>Dikeluarkan</span>
+            <span><i style="background:#0e7490"></i>Diterima</span>
+          </div>
+        </div>
+        <p class="sub">10 material teratas ikut kuantiti diminta. Sentuh atau halakan pada bar untuk nombor tepat.</p>
+        <div id="barChart"></div>
+      </section>
+
+      <div class="grid-2" style="margin-top: 16px">
+        <section class="card trend">
+          <h2>Trend harian</h2>
+          <p class="sub">Bilangan request dibuat dan item dikeluarkan setiap hari</p>
+          <div class="legend" style="margin-bottom: 10px">
+            <span><i style="background:#e2e8f0"></i>Request dibuat</span>
+            <span><i style="background:#2dd4bf"></i>Item dikeluarkan</span>
+          </div>
+          <div id="trendChart"></div>
+        </section>
+
+        <section class="card">
+          <h2>Material paling banyak diminta</h2>
+          <p class="sub">5 teratas dalam tempoh dipilih</p>
+          <div id="topList" class="list"></div>
+        </section>
+
+        <section class="card">
+          <h2>Short Issue ikut sebab</h2>
+          <p class="sub">Request yang ditutup short</p>
+          <div id="shortList" class="list"></div>
+        </section>
+      </div>
+
+      <section class="card" style="margin-top: 16px">
+        <h2>Ringkasan ikut material</h2>
+        <p class="sub">Baki = diminta tolak dikeluarkan</p>
+        <div class="table-wrap">
+          <table style="width:100%; border-collapse:collapse">
+            <thead>
+              <tr>
+                <th style="text-align:left">Material</th>
+                <th style="text-align:left">Supplier</th>
+                <th class="num">Diminta</th>
+                <th class="num">Dikeluarkan</th>
+                <th class="num">Diterima</th>
+                <th class="num">Baki</th>
+              </tr>
+            </thead>
+            <tbody id="summaryRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  let db, role;
+  let requests = [];      // requests in the date range
+  let lines = [];         // request_details of those requests
+  let receipts = [];      // production_receipts of those requests
+
+  // ---------- helpers ----------
+  function status(text, kind = "") {
+    $("status").textContent = text;
+    $("status").className = "message" + (kind ? " " + kind : "");
+  }
+  function el(tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text !== undefined) n.textContent = String(text);
+    if (cls) n.className = cls;
+    return n;
+  }
+  const fmt = v => Number(v || 0).toLocaleString("en-MY", { maximumFractionDigits: 4 });
+  // Local (Malaysia) date as YYYY-MM-DD, not UTC.
+  const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // issued_at is a timestamp: turn it into the local day.
+  const localDay = value => value ? isoDate(new Date(value)) : "";
+  const dayKey = value => value ? String(value).slice(0, 10) : "";
+
+  async function inChunks(ids, fetch) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await fetch(ids.slice(i, i + 100));
+      if (error) throw error;
+      out.push(...(data || []));
+    }
+    return out;
+  }
+
+  // Try the full column list first; fall back if a later migration
+  // (supplier, issued_at, short_reason...) has not been run yet.
+  async function selectWithFallback(build, columnSets) {
+    let last;
+    for (const cols of columnSets) {
+      const res = await build(cols);
+      if (!res.error) return res;
+      last = res.error;
+    }
+    return { data: null, error: last };
+  }
+
+  // ---------- load ----------
+  async function load() {
+    status("Loading data...");
+    const from = $("fromDate").value;
+    const to = $("toDate").value;
+
+    const reqRes = await selectWithFallback(cols => db.from("requests").select(cols)
+        .gte("request_date", from).lte("request_date", to)
+        .order("request_date", { ascending: true }).limit(5000), [
+      "id,request_id,request_date,status,created_at,short_closed_at,short_reason",
+      "id,request_id,request_date,status,created_at"
+    ]);
+    if (reqRes.error) throw reqRes.error;
+    requests = reqRes.data || [];
+    const ids = requests.map(r => r.id);
+
+    lines = await inChunks(ids, chunk => selectWithFallback(cols => db.from("request_details").select(cols).in("request_uuid", chunk), [
+      "request_uuid,material_id,requested_quantity,issued_quantity,issued_at,materials(material_code,material_name,unit,supplier,group_code)",
+      "request_uuid,material_id,requested_quantity,issued_quantity,materials(material_code,material_name,unit)"
+    ]));
+
+    receipts = await inChunks(ids, chunk => db.from("production_receipts")
+      .select("request_uuid,material_id,received_qty,received_at").in("request_uuid", chunk));
+
+    fillFilterOptions();
+    render();
+  }
+
+  function fillFilterOptions() {
+    const keep = { s: $("supplierFilter").value, g: $("groupFilter").value, m: $("materialFilter").value };
+    const suppliers = new Set(), groups = new Set(), mats = new Map();
+    lines.forEach(l => {
+      const m = l.materials || {};
+      if (m.supplier) suppliers.add(m.supplier);
+      if (m.group_code) groups.add(m.group_code);
+      mats.set(String(l.material_id), m.material_code ? `${m.material_code} — ${m.material_name || ""}` : String(l.material_id));
+    });
+    const fill = (select, first, values) => {
+      select.replaceChildren(el("option", first));
+      select.firstChild.value = "";
+      values.forEach(([value, label]) => { const o = el("option", label); o.value = value; select.appendChild(o); });
+    };
+    fill($("supplierFilter"), "Semua supplier", [...suppliers].sort().map(v => [v, v]));
+    fill($("groupFilter"), "Semua group", [...groups].sort().map(v => [v, v]));
+    fill($("materialFilter"), "Semua material", [...mats].sort((a, b) => a[1].localeCompare(b[1])));
+    $("supplierFilter").value = keep.s; $("groupFilter").value = keep.g; $("materialFilter").value = keep.m;
+    $("supplierFilter").disabled = !suppliers.size;
+    $("groupFilter").disabled = !groups.size;
+  }
+
+  // ---------- compute + draw ----------
+  function render() {
+    const s = $("supplierFilter").value, g = $("groupFilter").value, mf = $("materialFilter").value;
+    const reqById = new Map(requests.map(r => [r.id, r]));
+
+    const shown = lines.filter(l => {
+      const m = l.materials || {};
+      const r = reqById.get(l.request_uuid);
+      return r && r.status !== "Rejected" &&
+        (!s || m.supplier === s) && (!g || m.group_code === g) && (!mf || String(l.material_id) === mf);
+    });
+
+    const received = new Map(); // request|material -> qty
+    receipts.forEach(rc => {
+      const k = rc.request_uuid + "|" + rc.material_id;
+      received.set(k, (received.get(k) || 0) + Number(rc.received_qty || 0));
+    });
+
+    // per material totals
+    const perMat = new Map();
+    shown.forEach(l => {
+      const m = l.materials || {};
+      const key = String(l.material_id);
+      if (!perMat.has(key)) perMat.set(key, { code: m.material_code || "?", name: m.material_name || "", unit: m.unit || "", supplier: m.supplier || "-", req: 0, iss: 0, rec: 0 });
+      const t = perMat.get(key);
+      t.req += Number(l.requested_quantity || 0);
+      t.iss += Number(l.issued_quantity || 0);
+      t.rec += received.get(l.request_uuid + "|" + l.material_id) || 0;
+    });
+    const mats = [...perMat.values()].sort((a, b) => b.req - a.req);
+
+    // KPIs
+    const reqIds = [...new Set(shown.map(l => l.request_uuid))];
+    const approved = reqIds.filter(id => reqById.get(id)?.status === "Approved");
+    const fully = approved.filter(id => shown.filter(l => l.request_uuid === id)
+      .every(l => Number(l.issued_quantity || 0) >= Number(l.requested_quantity || 0)));
+    const shortReqs = reqIds.filter(id => reqById.get(id)?.short_closed_at);
+    const shortItems = shown.filter(l => reqById.get(l.request_uuid)?.short_closed_at &&
+      Number(l.issued_quantity || 0) < Number(l.requested_quantity || 0)).length;
+    const pending = shown.filter(l => Number(l.issued_quantity || 0) > (received.get(l.request_uuid + "|" + l.material_id) || 0)).length;
+
+    $("kRequests").textContent = reqIds.length;
+    $("kRequestsNote").textContent = `${approved.length} approved, ${reqIds.length - approved.length} pending`;
+    $("kFully").textContent = approved.length ? Math.round(fully.length / approved.length * 100) + "%" : "-";
+    $("kFullyNote").textContent = `${fully.length} daripada ${approved.length} request approved`;
+    $("kShort").textContent = shortReqs.length;
+    $("kShortNote").textContent = `${shortItems} item kurang`;
+    $("kPending").textContent = pending;
+
+    drawBars(mats.slice(0, 10));
+    drawTrend(shown, reqById);
+    drawTop(mats.slice(0, 5));
+    drawShort(shortReqs.map(id => reqById.get(id)));
+    drawTable(mats);
+
+    $("exportBtn").disabled = !mats.length;
+    $("exportBtn").onclick = () => exportCsv(mats);
+
+    status(shown.length
+      ? `${reqIds.length} request, ${mats.length} material dalam tempoh ${$("fromDate").value} hingga ${$("toDate").value}.`
+      : "Tiada data untuk penapis ini. Cuba tukar tarikh atau penapis.");
+  }
+
+  function emptyBox(target, text) {
+    target.replaceChildren(el("div", text, "empty"));
+  }
+
+  function drawBars(mats) {
+    const box = $("barChart");
+    if (!mats.length) return emptyBox(box, "Tiada data.");
+    const max = Math.max(...mats.map(m => Math.max(m.req, m.iss, m.rec)), 1);
+    const scroll = el("div", undefined, "bars-scroll");
+    const bars = el("div", undefined, "bars");
+    const labels = el("div", undefined, "bar-labels");
+    mats.forEach(m => {
+      const group = el("div", undefined, "bar-group");
+      group.title = `${m.code}: diminta ${fmt(m.req)}, dikeluarkan ${fmt(m.iss)}, diterima ${fmt(m.rec)} ${m.unit}`;
+      group.tabIndex = 0;
+      [[m.req, "#e2e8f0"], [m.iss, "#2dd4bf"], [m.rec, "#0e7490"]].forEach(([v, c]) => {
+        const b = el("div", undefined, "bar");
+        b.style.height = (v / max * 100) + "%";
+        b.style.background = c;
+        group.appendChild(b);
+      });
+      group.addEventListener("click", () => status(group.title));
+      bars.appendChild(group);
+      const lab = el("div");
+      lab.append(el("strong", m.code), document.createTextNode(m.supplier !== "-" ? m.supplier : m.unit));
+      labels.appendChild(lab);
+    });
+    scroll.append(bars, labels);
+    box.replaceChildren(scroll);
+  }
+
+  function drawTrend(shown, reqById) {
+    const box = $("trendChart");
+    const from = new Date($("fromDate").value + "T00:00:00");
+    const to = new Date($("toDate").value + "T00:00:00");
+    const days = [];
+    for (let d = new Date(from); d <= to && days.length < 92; d.setDate(d.getDate() + 1)) days.push(isoDate(d));
+    if (days.length < 2) return emptyBox(box, "Pilih tempoh sekurang-kurangnya 2 hari.");
+
+    const made = new Map(days.map(d => [d, 0]));
+    const issued = new Map(days.map(d => [d, 0]));
+    new Set(shown.map(l => l.request_uuid)).forEach(id => {
+      const k = dayKey(reqById.get(id)?.request_date);
+      if (made.has(k)) made.set(k, made.get(k) + 1);
+    });
+    shown.forEach(l => {
+      if (Number(l.issued_quantity || 0) <= 0) return;
+      const k = localDay(l.issued_at) || dayKey(reqById.get(l.request_uuid)?.request_date);
+      if (issued.has(k)) issued.set(k, issued.get(k) + 1);
+    });
+
+    const W = 420, H = 170, top = 10;
+    const max = Math.max(1, ...made.values(), ...issued.values());
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H + 10}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Graf trend harian request dibuat dan item dikeluarkan");
+    [0, 0.5, 1].forEach(f => {
+      const ln = document.createElementNS(NS, "line");
+      const y = top + (H - top) * f;
+      ln.setAttribute("x1", 0); ln.setAttribute("x2", W); ln.setAttribute("y1", y); ln.setAttribute("y2", y);
+      ln.setAttribute("stroke", "#1c2840");
+      svg.appendChild(ln);
+    });
+    const points = map => days.map((d, i) => `${(i * W / (days.length - 1)).toFixed(1)},${(H - (map.get(d) / max) * (H - top)).toFixed(1)}`).join(" ");
+    [[made, "#e2e8f0"], [issued, "#2dd4bf"]].forEach(([map, color]) => {
+      const pl = document.createElementNS(NS, "polyline");
+      pl.setAttribute("points", points(map));
+      pl.setAttribute("fill", "none");
+      pl.setAttribute("stroke", color);
+      pl.setAttribute("stroke-width", "2.5");
+      pl.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(pl);
+    });
+    const axis = el("div", undefined, "axis");
+    const short = d => new Date(d + "T00:00:00").toLocaleDateString("en-MY", { day: "numeric", month: "short" });
+    axis.append(el("span", short(days[0])), el("span", `maks ${max}/hari`), el("span", short(days[days.length - 1])));
+    box.replaceChildren(svg, axis);
+  }
+
+  function drawTop(mats) {
+    const box = $("topList");
+    if (!mats.length) return emptyBox(box, "Tiada data.");
+    const max = mats[0].req || 1;
+    box.replaceChildren(...mats.map(m => {
+      const row = el("div", undefined, "hbar-row");
+      const topLine = el("div", undefined, "hbar-top");
+      const name = el("span"); name.append(el("strong", m.code + " "), el("span", m.name, "muted"));
+      topLine.append(name, el("span", `${fmt(m.req)} ${m.unit}`, "num"));
+      const track = el("div", undefined, "track"); const fill = el("i");
+      fill.style.width = (m.req / max * 100) + "%"; fill.style.background = "#2dd4bf";
+      track.appendChild(fill);
+      row.append(topLine, track);
+      return row;
+    }));
+  }
+
+  function drawShort(shortReqs) {
+    const box = $("shortList");
+    if (!shortReqs.length) return emptyBox(box, "Tiada request ditutup short dalam tempoh ini.");
+    const counts = new Map();
+    shortReqs.forEach(r => {
+      const reason = String(r.short_reason || "Tiada sebab").split(" — ")[0];
+      counts.set(reason, (counts.get(reason) || 0) + 1);
+    });
+    const rows = [...counts].sort((a, b) => b[1] - a[1]);
+    const max = rows[0][1];
+    box.replaceChildren(...rows.map(([reason, n]) => {
+      const row = el("div", undefined, "hbar-row");
+      const topLine = el("div", undefined, "hbar-top");
+      topLine.append(el("span", reason), el("span", n, "num"));
+      const track = el("div", undefined, "track"); const fill = el("i");
+      fill.style.width = (n / max * 100) + "%"; fill.style.background = "#fb923c";
+      track.appendChild(fill);
+      row.append(topLine, track);
+      return row;
+    }));
+  }
+
+  function drawTable(mats) {
+    const body = $("summaryRows");
+    body.replaceChildren();
+    if (!mats.length) {
+      const tr = el("tr"); const td = el("td", "Tiada data untuk penapis ini.", "empty"); td.colSpan = 6;
+      tr.appendChild(td); body.appendChild(tr); return;
+    }
+    mats.forEach(m => {
+      const tr = el("tr");
+      const name = el("td"); name.append(el("strong", m.code + " "), el("span", m.name, "muted"));
+      const bal = Math.max(0, m.req - m.iss);
+      const balCell = el("td", bal ? `${fmt(bal)} ${m.unit}` : "-", "num");
+      if (bal) balCell.style.color = "#fbbf24";
+      tr.append(name, el("td", m.supplier),
+        el("td", `${fmt(m.req)} ${m.unit}`, "num"), el("td", `${fmt(m.iss)} ${m.unit}`, "num"),
+        el("td", `${fmt(m.rec)} ${m.unit}`, "num"), balCell);
+      body.appendChild(tr);
+    });
+  }
+
+  function exportCsv(mats) {
+    const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = [["Material Code", "Material Name", "Supplier", "Unit", "Requested", "Issued", "Received", "Balance"]]
+      .concat(mats.map(m => [m.code, m.name, m.supplier, m.unit, m.req, m.iss, m.rec, Math.max(0, m.req - m.iss)]));
+    const csv = "﻿" + rows.map(r => r.map(esc).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = el("a"); a.href = url;
+    a.download = `laporan-material-${$("fromDate").value}-${$("toDate").value}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---------- start ----------
+  try {
+    if (!window.supabase) throw new Error("Supabase library could not load.");
+    db = window.supabase.createClient(window.DPR_CONFIG.supabaseUrl, window.DPR_CONFIG.supabaseKey);
+
+    $("logoutButton").addEventListener("click", async () => {
+      await db.auth.signOut(); location.replace("login.html");
+    });
+
+    const { data: auth, error: authError } = await db.auth.getUser();
+    if (authError || !auth?.user) { location.replace("login.html"); return; }
+
+    const { data: profile, error: profileError } = await db.from("profiles").select("role").eq("id", auth.user.id).single();
+    if (profileError) throw new Error("Cannot read role: " + profileError.message);
+    role = profile?.role;
+
+    document.querySelectorAll("[data-roles]").forEach(a => {
+      a.hidden = !String(a.dataset.roles).split(",").includes(role);
+    });
+
+    if (!["Production", "Logistic"].includes(role)) {
+      status("Access denied. Laporan is for Production and Logistic users.", "error");
+      return;
+    }
+
+    $("scopeText").textContent = role === "Logistic"
+      ? "Jejak kuantiti diminta, dikeluarkan dan diterima — semua request."
+      : "Jejak kuantiti diminta, dikeluarkan dan diterima — request yang anda boleh lihat.";
+
+    const today = new Date();
+    const monthAgo = new Date(); monthAgo.setDate(today.getDate() - 29);
+    $("fromDate").value = isoDate(monthAgo);
+    $("toDate").value = isoDate(today);
+
+    ["fromDate", "toDate"].forEach(id => $(id).addEventListener("change", () => {
+      if ($("fromDate").value > $("toDate").value) { status("'Dari tarikh' mesti sebelum 'Hingga tarikh'.", "error"); return; }
+      load().catch(e => status("Could not load data: " + e.message, "error"));
+    }));
+    ["supplierFilter", "groupFilter", "materialFilter"].forEach(id => $(id).addEventListener("change", render));
+
+    $("app").hidden = false;
+    await load();
+  } catch (error) {
+    console.error(error);
+    status(error.message || "Unexpected error. Please refresh.", "error");
+  }
+});
+</script>
+</body>
+</html>

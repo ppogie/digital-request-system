@@ -204,6 +204,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       <path d="M3 13a9 9 0 1 0 3-7"/>
       <path d="m3 7 3-3"/>
     `,
+    report: `
+      <path d="M3 3v18h18"/>
+      <path d="M7 16v-5"/>
+      <path d="M12 16V8"/>
+      <path d="M17 16v-8"/>
+    `,
 
     logout: `
       <path d="m10 17 5-5-5-5"/>
