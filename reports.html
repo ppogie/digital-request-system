@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Laporan | Digital Production Request</title>
+  <title>Reports | Digital Production Request</title>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
 <script src="config.js?v=1"></script>
@@ -103,7 +103,7 @@
       <a href="receipt.html" data-roles="Logistic">Email Receipt</a>
       <a href="employees.html" data-roles="Logistic">Employee Management</a>
       <a href="material-return.html" data-roles="Production,Logistic">Material Return</a>
-      <a href="reports.html" data-roles="Production,Logistic" class="active" aria-current="page">Laporan</a>
+      <a href="reports.html" data-roles="Production,Logistic" class="active" aria-current="page">Reports</a>
     </nav>
 
     <button class="logout-button" type="button" id="logoutButton">Logout</button>
@@ -112,8 +112,8 @@
   <main>
     <div class="page-head">
       <div>
-        <h1>Laporan Material</h1>
-        <p class="muted" id="scopeText">Jejak kuantiti diminta, dikeluarkan dan diterima.</p>
+        <h1>Material Reports</h1>
+        <p class="muted" id="scopeText">Track requested, issued and received quantities.</p>
       </div>
       <button type="button" class="secondary export-btn" id="exportBtn" disabled>Export Excel (CSV)</button>
     </div>
@@ -122,70 +122,70 @@
 
     <div id="app" hidden>
       <div class="filters">
-        <label>Dari tarikh<input type="date" id="fromDate"></label>
-        <label>Hingga tarikh<input type="date" id="toDate"></label>
-        <label>Supplier<select id="supplierFilter"><option value="">Semua supplier</option></select></label>
-        <label>Group<select id="groupFilter"><option value="">Semua group</option></select></label>
-        <label>Material<select id="materialFilter"><option value="">Semua material</option></select></label>
+        <label>From date<input type="date" id="fromDate"></label>
+        <label>To date<input type="date" id="toDate"></label>
+        <label>Supplier<select id="supplierFilter"><option value="">All suppliers</option></select></label>
+        <label>Group<select id="groupFilter"><option value="">All groups</option></select></label>
+        <label>Material<select id="materialFilter"><option value="">All materials</option></select></label>
       </div>
 
       <div class="kpis" style="margin-top: 20px">
-        <div class="kpi stat"><span>Jumlah request</span><strong id="kRequests">0</strong><small id="kRequestsNote">-</small></div>
+        <div class="kpi stat"><span>Total requests</span><strong id="kRequests">0</strong><small id="kRequestsNote">-</small></div>
         <div class="kpi stat"><span>Fully issued</span><strong id="kFully" style="color:#2dd4bf">0%</strong><small id="kFullyNote">-</small></div>
         <div class="kpi stat"><span>Closed – Short</span><strong id="kShort" style="color:#fb923c">0</strong><small id="kShortNote">-</small></div>
-        <div class="kpi stat"><span>Belum diterima</span><strong id="kPending" style="color:#fbbf24">0</strong><small>baris item dikeluarkan, belum confirm terima</small></div>
+        <div class="kpi stat"><span>Not yet received</span><strong id="kPending" style="color:#fbbf24">0</strong><small>items issued but not yet confirmed received</small></div>
       </div>
 
       <section class="card" style="margin-top: 20px">
         <div class="card-head">
-          <h2>Diminta vs Dikeluarkan vs Diterima</h2>
+          <h2>Requested vs Issued vs Received</h2>
           <div class="legend">
-            <span><i style="background:#e2e8f0"></i>Diminta</span>
-            <span><i style="background:#2dd4bf"></i>Dikeluarkan</span>
-            <span><i style="background:#0e7490"></i>Diterima</span>
+            <span><i style="background:#e2e8f0"></i>Requested</span>
+            <span><i style="background:#2dd4bf"></i>Issued</span>
+            <span><i style="background:#0e7490"></i>Received</span>
           </div>
         </div>
-        <p class="sub">10 material teratas ikut kuantiti diminta. Sentuh atau halakan pada bar untuk nombor tepat.</p>
+        <p class="sub">Top 10 materials by requested quantity. Tap or hover a bar for exact numbers.</p>
         <div id="barChart"></div>
       </section>
 
       <div class="grid-2" style="margin-top: 16px">
         <section class="card trend">
-          <h2>Trend harian</h2>
-          <p class="sub">Bilangan request dibuat dan item dikeluarkan setiap hari</p>
+          <h2>Daily trend</h2>
+          <p class="sub">Number of requests made and items issued per day</p>
           <div class="legend" style="margin-bottom: 10px">
-            <span><i style="background:#e2e8f0"></i>Request dibuat</span>
-            <span><i style="background:#2dd4bf"></i>Item dikeluarkan</span>
+            <span><i style="background:#e2e8f0"></i>Requests made</span>
+            <span><i style="background:#2dd4bf"></i>Items issued</span>
           </div>
           <div id="trendChart"></div>
         </section>
 
         <section class="card">
-          <h2>Material paling banyak diminta</h2>
-          <p class="sub">5 teratas dalam tempoh dipilih</p>
+          <h2>Most requested materials</h2>
+          <p class="sub">Top 5 in the selected period</p>
           <div id="topList" class="list"></div>
         </section>
 
         <section class="card">
-          <h2>Short Issue ikut sebab</h2>
-          <p class="sub">Request yang ditutup short</p>
+          <h2>Short issues by reason</h2>
+          <p class="sub">Requests closed short</p>
           <div id="shortList" class="list"></div>
         </section>
       </div>
 
       <section class="card" style="margin-top: 16px">
-        <h2>Ringkasan ikut material</h2>
-        <p class="sub">Baki = diminta tolak dikeluarkan</p>
+        <h2>Summary by material</h2>
+        <p class="sub">Balance = requested minus issued</p>
         <div class="table-wrap">
           <table style="width:100%; border-collapse:collapse">
             <thead>
               <tr>
                 <th style="text-align:left">Material</th>
                 <th style="text-align:left">Supplier</th>
-                <th class="num">Diminta</th>
-                <th class="num">Dikeluarkan</th>
-                <th class="num">Diterima</th>
-                <th class="num">Baki</th>
+                <th class="num">Requested</th>
+                <th class="num">Issued</th>
+                <th class="num">Received</th>
+                <th class="num">Balance</th>
               </tr>
             </thead>
             <tbody id="summaryRows"></tbody>
@@ -288,9 +288,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       select.firstChild.value = "";
       values.forEach(([value, label]) => { const o = el("option", label); o.value = value; select.appendChild(o); });
     };
-    fill($("supplierFilter"), "Semua supplier", [...suppliers].sort().map(v => [v, v]));
-    fill($("groupFilter"), "Semua group", [...groups].sort().map(v => [v, v]));
-    fill($("materialFilter"), "Semua material", [...mats].sort((a, b) => a[1].localeCompare(b[1])));
+    fill($("supplierFilter"), "All suppliers", [...suppliers].sort().map(v => [v, v]));
+    fill($("groupFilter"), "All groups", [...groups].sort().map(v => [v, v]));
+    fill($("materialFilter"), "All materials", [...mats].sort((a, b) => a[1].localeCompare(b[1])));
     $("supplierFilter").value = keep.s; $("groupFilter").value = keep.g; $("materialFilter").value = keep.m;
     $("supplierFilter").disabled = !suppliers.size;
     $("groupFilter").disabled = !groups.size;
@@ -340,9 +340,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("kRequests").textContent = reqIds.length;
     $("kRequestsNote").textContent = `${approved.length} approved, ${reqIds.length - approved.length} pending`;
     $("kFully").textContent = approved.length ? Math.round(fully.length / approved.length * 100) + "%" : "-";
-    $("kFullyNote").textContent = `${fully.length} daripada ${approved.length} request approved`;
+    $("kFullyNote").textContent = `${fully.length} of ${approved.length} approved requests`;
     $("kShort").textContent = shortReqs.length;
-    $("kShortNote").textContent = `${shortItems} item kurang`;
+    $("kShortNote").textContent = `${shortItems} item(s) short`;
     $("kPending").textContent = pending;
 
     drawBars(mats.slice(0, 10));
@@ -355,8 +355,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("exportBtn").onclick = () => exportCsv(mats);
 
     status(shown.length
-      ? `${reqIds.length} request, ${mats.length} material dalam tempoh ${$("fromDate").value} hingga ${$("toDate").value}.`
-      : "Tiada data untuk penapis ini. Cuba tukar tarikh atau penapis.");
+      ? `${reqIds.length} request(s), ${mats.length} material(s) from ${$("fromDate").value} to ${$("toDate").value}.`
+      : "No data for these filters. Try another date range or filter.");
   }
 
   function emptyBox(target, text) {
@@ -365,14 +365,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function drawBars(mats) {
     const box = $("barChart");
-    if (!mats.length) return emptyBox(box, "Tiada data.");
+    if (!mats.length) return emptyBox(box, "No data.");
     const max = Math.max(...mats.map(m => Math.max(m.req, m.iss, m.rec)), 1);
     const scroll = el("div", undefined, "bars-scroll");
     const bars = el("div", undefined, "bars");
     const labels = el("div", undefined, "bar-labels");
     mats.forEach(m => {
       const group = el("div", undefined, "bar-group");
-      group.title = `${m.code}: diminta ${fmt(m.req)}, dikeluarkan ${fmt(m.iss)}, diterima ${fmt(m.rec)} ${m.unit}`;
+      group.title = `${m.code}: requested ${fmt(m.req)}, issued ${fmt(m.iss)}, received ${fmt(m.rec)} ${m.unit}`;
       group.tabIndex = 0;
       [[m.req, "#e2e8f0"], [m.iss, "#2dd4bf"], [m.rec, "#0e7490"]].forEach(([v, c]) => {
         const b = el("div", undefined, "bar");
@@ -396,7 +396,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const to = new Date($("toDate").value + "T00:00:00");
     const days = [];
     for (let d = new Date(from); d <= to && days.length < 92; d.setDate(d.getDate() + 1)) days.push(isoDate(d));
-    if (days.length < 2) return emptyBox(box, "Pilih tempoh sekurang-kurangnya 2 hari.");
+    if (days.length < 2) return emptyBox(box, "Choose a period of at least 2 days.");
 
     const made = new Map(days.map(d => [d, 0]));
     const issued = new Map(days.map(d => [d, 0]));
@@ -416,7 +416,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H + 10}`);
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Graf trend harian request dibuat dan item dikeluarkan");
+    svg.setAttribute("aria-label", "Daily trend of requests made and items issued");
     [0, 0.5, 1].forEach(f => {
       const ln = document.createElementNS(NS, "line");
       const y = top + (H - top) * f;
@@ -436,13 +436,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     const axis = el("div", undefined, "axis");
     const short = d => new Date(d + "T00:00:00").toLocaleDateString("en-MY", { day: "numeric", month: "short" });
-    axis.append(el("span", short(days[0])), el("span", `maks ${max}/hari`), el("span", short(days[days.length - 1])));
+    axis.append(el("span", short(days[0])), el("span", `max ${max}/day`), el("span", short(days[days.length - 1])));
     box.replaceChildren(svg, axis);
   }
 
   function drawTop(mats) {
     const box = $("topList");
-    if (!mats.length) return emptyBox(box, "Tiada data.");
+    if (!mats.length) return emptyBox(box, "No data.");
     const max = mats[0].req || 1;
     box.replaceChildren(...mats.map(m => {
       const row = el("div", undefined, "hbar-row");
@@ -459,10 +459,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function drawShort(shortReqs) {
     const box = $("shortList");
-    if (!shortReqs.length) return emptyBox(box, "Tiada request ditutup short dalam tempoh ini.");
+    if (!shortReqs.length) return emptyBox(box, "No requests closed short in this period.");
     const counts = new Map();
     shortReqs.forEach(r => {
-      const reason = String(r.short_reason || "Tiada sebab").split(" — ")[0];
+      const reason = String(r.short_reason || "No reason").split(" — ")[0];
       counts.set(reason, (counts.get(reason) || 0) + 1);
     });
     const rows = [...counts].sort((a, b) => b[1] - a[1]);
@@ -483,7 +483,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const body = $("summaryRows");
     body.replaceChildren();
     if (!mats.length) {
-      const tr = el("tr"); const td = el("td", "Tiada data untuk penapis ini.", "empty"); td.colSpan = 6;
+      const tr = el("tr"); const td = el("td", "No data for these filters.", "empty"); td.colSpan = 6;
       tr.appendChild(td); body.appendChild(tr); return;
     }
     mats.forEach(m => {
@@ -506,7 +506,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const csv = "﻿" + rows.map(r => r.map(esc).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = el("a"); a.href = url;
-    a.download = `laporan-material-${$("fromDate").value}-${$("toDate").value}.csv`;
+    a.download = `material-report-${$("fromDate").value}-${$("toDate").value}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -532,13 +532,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     if (!["Production", "Logistic"].includes(role)) {
-      status("Access denied. Laporan is for Production and Logistic users.", "error");
+      status("Access denied. Reports are for Production and Logistic users.", "error");
       return;
     }
 
     $("scopeText").textContent = role === "Logistic"
-      ? "Jejak kuantiti diminta, dikeluarkan dan diterima — semua request."
-      : "Jejak kuantiti diminta, dikeluarkan dan diterima — request yang anda boleh lihat.";
+      ? "Track requested, issued and received quantities — all requests."
+      : "Track requested, issued and received quantities — requests you can view.";
 
     const today = new Date();
     const monthAgo = new Date(); monthAgo.setDate(today.getDate() - 29);
@@ -546,7 +546,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("toDate").value = isoDate(today);
 
     ["fromDate", "toDate"].forEach(id => $(id).addEventListener("change", () => {
-      if ($("fromDate").value > $("toDate").value) { status("'Dari tarikh' mesti sebelum 'Hingga tarikh'.", "error"); return; }
+      if ($("fromDate").value > $("toDate").value) { status("'From date' must be before 'To date'.", "error"); return; }
       load().catch(e => status("Could not load data: " + e.message, "error"));
     }));
     ["supplierFilter", "groupFilter", "materialFilter"].forEach(id => $(id).addEventListener("change", render));
