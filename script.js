@@ -45,6 +45,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let role;
   let requests = [];
   const requestItems = new Map();   // request uuid -> [items]
+  const requestAudit = new Map();   // request uuid -> { received, log, shorts } (sql/013)
+  const auditNames = new Map();     // user id -> "Name (ID)"
   const openHistory = new Set();    // request uuids with items shown
   let loadingRequest = false;
 
@@ -355,6 +357,25 @@ document.addEventListener("DOMContentLoaded", async () => {
       box.appendChild(note);
     }
 
+    const audit = requestAudit.get(request.id) || { received: new Map(), log: [], shorts: [] };
+    const codeOf = id => {
+      const line = lines.find(l => String(l.material_id) === String(id));
+      return line?.materials?.material_code || "-";
+    };
+    const who = id => !id ? "Supabase dashboard" : (auditNames.get(id) || "User " + String(id).slice(0, 8));
+    const when = v => v ? new Date(v).toLocaleString("en-MY") : "-";
+
+    audit.shorts.forEach(sh => {
+      const note = document.createElement("p");
+      note.className = "dpr-history-note";
+      note.textContent = sh.resolved_at
+        ? `✓ Missing ${formatQty(sh.missing_qty)} ${codeOf(sh.material_id)} reported on ${when(sh.reported_at)} — closed: ${sh.resolution || "quantities match"}`
+        : `⚠ You reported ${formatQty(sh.missing_qty)} ${codeOf(sh.material_id)} missing on ${when(sh.reported_at)} (${sh.reason}). ` +
+          (sh.logistic_note ? `Logistic replied: ${sh.logistic_note}` : "Waiting for Logistic.");
+      if (sh.resolved_at) note.style.color = "#6ee7b7";
+      box.appendChild(note);
+    });
+
     if (!lines.length) {
       const p = document.createElement("p");
       p.textContent = "No material items recorded for this request.";
@@ -363,7 +384,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const table = document.createElement("table");
       table.className = "dpr-items-table";
       const head = document.createElement("tr");
-      ["Material", "Requested", "Issued", "Balance", "Unit"].forEach(h => {
+      ["Material", "Requested", "Issued", "Received", "Balance", "Unit"].forEach(h => {
         const th = document.createElement("th");
         th.textContent = h;
         head.appendChild(th);
@@ -381,6 +402,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         addCell(r, [m.material_code, m.material_name].filter(Boolean).join(" — ") || "-");
         addCell(r, formatQty(requested));
         addCell(r, formatQty(issued));
+        const got = audit.received.get(String(line.material_id)) || 0;
+        const gotCell = addCell(r, formatQty(got));
+        if (got < issued) gotCell.style.color = "#fbbf24";
         const bal = addCell(r, balance ? formatQty(balance) : "-");
         if (balance) bal.style.color = request.short_closed_at ? "#fda4af" : "#fbbf24";
         addCell(r, m.unit || "");
@@ -388,6 +412,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       table.appendChild(body);
       box.appendChild(table);
+    }
+
+    if (audit.log.length) {
+      const heading = document.createElement("p");
+      heading.className = "dpr-history-sub";
+      heading.textContent = "Issue history (saved automatically, cannot be edited)";
+      box.appendChild(heading);
+      const list = document.createElement("ul");
+      list.className = "dpr-history-log";
+      audit.log.forEach(entry => {
+        const li = document.createElement("li");
+        li.textContent = `${when(entry.changed_at)} · ${codeOf(entry.material_id)}: ` +
+          `Issued ${formatQty(entry.old_qty)} → ${formatQty(entry.new_qty)} by ${who(entry.changed_by)}`;
+        list.appendChild(li);
+      });
+      box.appendChild(list);
     }
 
     td.appendChild(box);
@@ -400,13 +440,46 @@ document.addEventListener("DOMContentLoaded", async () => {
     for (let i = 0; i < ids.length; i += 100) {
       const { data, error } = await db
         .from("request_details")
-        .select("request_uuid,requested_quantity,issued_quantity,materials(material_code,material_name,unit)")
+        .select("request_uuid,material_id,requested_quantity,issued_quantity,materials(material_code,material_name,unit)")
         .in("request_uuid", ids.slice(i, i + 100));
       if (error) throw error;
       (data || []).forEach(line => {
         if (!requestItems.has(line.request_uuid)) requestItems.set(line.request_uuid, []);
         requestItems.get(line.request_uuid).push(line);
       });
+    }
+    await loadRequestAudit(ids).catch(err => console.warn("Audit not loaded:", err));
+  }
+
+  // Received quantities, Issued Qty changes and shortage reports (sql/013).
+  // Missing tables (013 not run yet) are simply skipped.
+  async function loadRequestAudit(ids) {
+    requestAudit.clear();
+    const entry = id => {
+      if (!requestAudit.has(id)) requestAudit.set(id, { received: new Map(), log: [], shorts: [] });
+      return requestAudit.get(id);
+    };
+    const users = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const [rec, log, shorts] = await Promise.all([
+        db.from("production_receipts").select("request_uuid,material_id,received_qty").in("request_uuid", chunk),
+        db.from("issue_log").select("request_uuid,material_id,old_qty,new_qty,changed_by,changed_at")
+          .in("request_uuid", chunk).order("changed_at", { ascending: false }),
+        db.from("material_shortages").select("request_uuid,material_id,missing_qty,reason,reported_at,logistic_note,resolved_at,resolution")
+          .in("request_uuid", chunk).order("reported_at", { ascending: false })
+      ]);
+      (rec.data || []).forEach(r => {
+        const map = entry(r.request_uuid).received;
+        map.set(String(r.material_id), (map.get(String(r.material_id)) || 0) + Number(r.received_qty || 0));
+      });
+      (log.data || []).forEach(l => { entry(l.request_uuid).log.push(l); users.push(l.changed_by); });
+      (shorts.data || []).forEach(sh => entry(sh.request_uuid).shorts.push(sh));
+    }
+    const missing = [...new Set(users.filter(u => u && !auditNames.has(u)))];
+    if (missing.length) {
+      const { data } = await db.rpc("user_display_names", { p_ids: missing });
+      (data || []).forEach(r => auditNames.set(r.user_id, r.display_name));
     }
   }
 

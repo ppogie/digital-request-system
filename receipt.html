@@ -21,6 +21,10 @@
     .primary { background: #187f9d; color: white; }
     .secondary { background: #e7edf4; color: #142d4e; }
     button:disabled { opacity: .5; cursor: not-allowed; }
+    .checks p { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+      border: 1px solid rgba(110, 231, 183, .35); background: rgba(110, 231, 183, .08); color: #a7f3d0; }
+    .checks p.pending { border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); color: #fde68a; }
+    .checks p.warn { border-color: rgba(248, 113, 113, .45); background: rgba(248, 113, 113, .10); color: #fecaca; }
     #message { margin: 12px 0; line-height: 1.5; }
     #message.error { color: #a22929; }
     #receipt { display: none; border: 1px solid #d4deea; border-radius: 9px; padding: 22px; margin-top: 18px; color: #243449; }
@@ -61,7 +65,7 @@
   <main>
     <div class="v2-page-head">
       <h2>Email Receipt</h2>
-      <p>Send a paperless receipt to Production once every material is fully issued.</p>
+      <p>Send a paperless receipt to Production once every material is fully issued, or the request is closed short.</p>
     </div>
     <section class="card">
       <div class="tools">
@@ -93,12 +97,13 @@
           <table>
             <thead><tr>
               <th>Material Code</th><th>Material Name</th><th>Unit</th>
-              <th>Required Qty</th><th>Issued Qty</th><th>Short</th>
+              <th>Required Qty</th><th>Issued Qty</th><th>Received by Prod.</th><th>Short</th>
             </tr></thead>
             <tbody id="receiptRows"></tbody>
           </table>
         </div>
-        <p class="note">This receipt is sent digitally. No printing is required. For initial testing, the server sends to RECEIPT_TEST_EMAIL if configured. Sending is enabled only when every required quantity has been issued. Status "Sent" means the email provider accepted the message; actual inbox delivery is not yet confirmed.</p>
+        <div id="receiptChecks" class="checks"></div>
+        <p class="note">This receipt is sent digitally. No printing is required. For initial testing, the server sends to RECEIPT_TEST_EMAIL if configured. Sending is enabled when every material is fully issued, or the request is closed short with a reason. "Received by Prod." comes from Production's own receiving confirmations, so any gap between Issued and Received is visible here. Status "Sent" means the email provider accepted the message; actual inbox delivery is not yet confirmed.</p>
       </section>
     </section>
   </main>
@@ -178,6 +183,16 @@
         .in("material_id", ids);
       if (materialsError) throw materialsError;
       const map = new Map((materials || []).map(m => [m.material_id, m]));
+
+      // Production's confirmations and shortage reports (sql/013) — proof both sides agree.
+      const [recRes, shortRes] = await Promise.all([
+        client.from("production_receipts").select("material_id,received_qty").eq("request_uuid", request.id),
+        client.from("material_shortages").select("material_id,missing_qty,reason,logistic_note,resolved_at").eq("request_uuid", request.id)
+      ]);
+      const received = new Map();
+      (recRes.data || []).forEach(r => received.set(String(r.material_id),
+        (received.get(String(r.material_id)) || 0) + Number(r.received_qty || 0)));
+      const shorts = shortRes.error ? [] : (shortRes.data || []);
       const sorted = details.slice().sort((a, b) =>
         String(map.get(a.material_id)?.material_code || "").localeCompare(String(map.get(b.material_id)?.material_code || ""))
       );
@@ -187,15 +202,37 @@
         const m = map.get(d.material_id);
         const row = document.createElement("tr");
         const shortQty = Math.max(0, Number(d.requested_quantity) - Number(d.issued_quantity || 0));
-        const columns = [m?.material_code || "Unknown", m?.material_name || "Unknown", m?.unit || "", qty(d.requested_quantity), qty(d.issued_quantity), shortQty ? qty(shortQty) : "-"];
+        const got = received.get(String(d.material_id)) || 0;
+        const columns = [m?.material_code || "Unknown", m?.material_name || "Unknown", m?.unit || "", qty(d.requested_quantity), qty(d.issued_quantity), qty(got), shortQty ? qty(shortQty) : "-"];
         columns.forEach((value, index) => {
           const cell = document.createElement("td");
           cell.textContent = value;
           if (index >= 3) cell.className = "num";
           row.appendChild(cell);
         });
+        if (got < Number(d.issued_quantity || 0)) row.children[5].style.color = "#fbbf24";
         tbody.appendChild(row);
       }
+
+      // Checks shown under the table
+      const checks = byId("receiptChecks");
+      checks.replaceChildren();
+      const addCheck = (text, warn) => {
+        const p = document.createElement("p");
+        p.textContent = text;
+        if (warn) p.className = warn === true ? "warn" : warn;
+        checks.appendChild(p);
+      };
+      const notYet = sorted.filter(d => (received.get(String(d.material_id)) || 0) < Number(d.issued_quantity || 0));
+      if (!notYet.length) addCheck("✓ Production has confirmed receiving every issued quantity.");
+      else addCheck(`Production has not yet confirmed all issued quantities (${notYet.length} material(s)). The receipt shows what was issued; Production's confirmation will follow.`, "pending");
+      shorts.forEach(sh => {
+        const code = map.get(sh.material_id)?.material_code || "material";
+        addCheck(sh.resolved_at
+          ? `✓ Shortage report on ${code} (${qty(sh.missing_qty)} missing) is closed — quantities now match.`
+          : `⚠ OPEN: Production reported ${qty(sh.missing_qty)} ${code} not received — "${sh.reason}".` +
+            (sh.logistic_note ? ` Logistic reply: ${sh.logistic_note}` : ""), !sh.resolved_at);
+      });
       const issuedCount = details.filter(d => Number(d.issued_quantity) > 0).length;
       const fullyIssued = details.every(d => Number(d.issued_quantity) >= Number(d.requested_quantity));
       const closedShort = !!request.short_closed_at;
