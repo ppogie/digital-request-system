@@ -98,7 +98,7 @@
             <tbody id="receiptRows"></tbody>
           </table>
         </div>
-        <p class="note">This receipt is sent digitally. No printing is required. For initial testing, the server sends to RECEIPT_TEST_EMAIL if configured. Sending is enabled only when every required quantity has been issued. Status "Sent" means the email provider accepted the message; actual inbox delivery is not yet confirmed.</p>
+        <p class="note">This receipt is sent digitally to both Production (the account that created the request) and Logistic (you, in CC). No printing is required. Sending is enabled only when every required quantity has been issued. Status "Sent" means the email provider accepted the message.</p>
       </section>
     </section>
   </main>
@@ -260,7 +260,7 @@
     sendBtn.addEventListener("click", () => guarded(async () => {
       const request = approved.find(r => r.id === select.value);
       if (!request || sendBtn.disabled || receipt.style.display !== "block") return;
-      if (!confirm(`Send email receipt for ${request.request_id}? For testing it will go to the configured test email.`)) return;
+      if (!confirm(`Send email receipt for ${request.request_id} to Production and Logistic?`)) return;
       sendBtn.disabled = true;
       info("Sending receipt securely through Supabase...");
       const { data, error } = await client.functions.invoke("send-receipt", {
