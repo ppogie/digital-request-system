@@ -119,6 +119,12 @@
     button:disabled { opacity: .55; cursor: not-allowed; }
     .mini { padding: 8px 14px; border: 1px solid var(--border); border-radius: 9px; background: #18243a; color: var(--text); font-weight: 600; font-size: 13px; }
     .mini:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .alert-card { border-color: #6f2b37; }
+    .audit-card { margin-top: 18px; }
+    .alert-card .card-title h3 { color: var(--red); }
+    .hint.warn { color: var(--red); font-weight: 600; }
+    .log-table td, .log-table th { font-size: 13px; }
+    .muted-note { margin: 0; padding: 14px 22px; color: var(--muted); font-size: 13px; }
     .save { padding: 10px 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
     .save:hover:not(:disabled) { filter: brightness(1.08); }
 
@@ -203,6 +209,7 @@
           <label class="check"><input type="checkbox" id="showCompleted"> Show completed requests</label>
         </div>
       </div>
+      <div id="shortageBox"></div>
       <div id="details" aria-live="polite"></div>
     </div>
   </main>
@@ -226,6 +233,8 @@
       const progress = new Map(); // request uuid -> { total, done, started }
       const current = { rows: [], inputs: new Map(), requestUuid: "", closed: false };
       let shortSupported = false;
+      let auditSupported = true;   // false when sql/013 is not installed
+      const names = new Map();     // user id -> "Name (ID)"
 
       // ---------- helpers ----------
       function notify(text, type = "") {
@@ -451,6 +460,140 @@
         footer.append(card);
       }
 
+      // ---------- audit helpers (sql/013) ----------
+      async function lookupNames(ids) {
+        const missing = [...new Set(ids.filter(id => id && !names.has(id)))];
+        if (!missing.length) return;
+        const { data, error } = await db.rpc("user_display_names", { p_ids: missing });
+        if (!error) (data || []).forEach(r => names.set(r.user_id, r.display_name));
+      }
+      function nameFor(id) {
+        if (!id) return "Supabase dashboard";
+        return names.get(id) || "User " + String(id).slice(0, 8);
+      }
+      function when(value) {
+        return value ? new Date(value).toLocaleString("en-MY") : "-";
+      }
+      function simpleTable(headers, rows) {
+        const wrap = el("div", undefined, "table-wrap");
+        const table = el("table", undefined, "log-table m-no-cards");
+        const tr = el("tr");
+        headers.forEach(h => tr.append(el("th", h)));
+        const thead = el("thead"); thead.append(tr);
+        const tbody = el("tbody");
+        rows.forEach(cells => {
+          const row = el("tr");
+          cells.forEach((c, i) => {
+            const td = el("td");
+            td.dataset.label = headers[i] || "";
+            if (c instanceof Node) td.append(c); else td.textContent = String(c ?? "-");
+            row.append(td);
+          });
+          tbody.append(row);
+        });
+        table.append(thead, tbody); wrap.append(table);
+        return wrap;
+      }
+      async function materialNames(ids) {
+        const map = new Map();
+        const unique = [...new Set(ids.map(String))];
+        if (!unique.length) return map;
+        const { data } = await db.from("materials")
+          .select("material_id,material_code,material_name").in("material_id", unique);
+        (data || []).forEach(m => map.set(String(m.material_id), m));
+        return map;
+      }
+      async function replyToShortage(id) {
+        const note = prompt("Reply to Production about this missing quantity\n(e.g. \"Rechecked store, will send 3 more\"):");
+        if (note === null) return;
+        if (!note.trim()) { notify("Please write a reply.", "error"); return; }
+        const { error } = await db.rpc("note_shortage", { p_id: id, p_note: note.trim() });
+        if (error) { notify("Could not save reply: " + error.message, "error"); return; }
+        notify("Reply saved. Production can see it.", "success");
+        await loadOpenShortages();
+        if (requestSelect.value) await loadDetails();
+      }
+
+      // All open shortage reports, shown above the request picker.
+      async function loadOpenShortages() {
+        const box = document.getElementById("shortageBox");
+        box.replaceChildren();
+        const { data, error } = await db.from("material_shortages")
+          .select("id,request_uuid,material_id,issued_qty,received_qty,missing_qty,reason,reported_by,reported_at,logistic_note,requests(request_id)")
+          .is("resolved_at", null)
+          .order("reported_at", { ascending: true });
+        if (error) { auditSupported = false; return; }
+        if (!data || !data.length) return;
+
+        await lookupNames(data.map(s => s.reported_by));
+        const mats = await materialNames(data.map(s => s.material_id));
+        const card = el("div", undefined, "card items-card alert-card");
+        const title = el("div", undefined, "card-title");
+        title.append(el("h3", `⚠ Open shortage reports (${data.length})`),
+          el("span", "Production says they did not get everything you issued", "unit"));
+        card.append(title);
+        card.append(simpleTable(
+          ["Request", "Material", "Issued", "Received", "Missing", "Reason", "Reported by", "Your reply", ""],
+          data.map(s => {
+            const m = mats.get(String(s.material_id)) || {};
+            const open = el("button", "Open", "mini"); open.type = "button";
+            open.addEventListener("click", () => {
+              showCompleted.checked = true; fillSelect();
+              requestSelect.value = s.request_uuid;
+              requestSelect.dispatchEvent(new Event("change"));
+            });
+            const reply = el("button", s.logistic_note ? "Edit reply" : "Reply", "mini"); reply.type = "button";
+            reply.addEventListener("click", () => replyToShortage(s.id).catch(e => notify(e.message, "error")));
+            const btns = el("div"); btns.style.display = "flex"; btns.style.gap = "6px"; btns.append(open, reply);
+            return [s.requests?.request_id || "-", m.material_code || "-", formatQty(s.issued_qty),
+              formatQty(s.received_qty), formatQty(s.missing_qty), s.reason,
+              `${nameFor(s.reported_by)} · ${when(s.reported_at)}`, s.logistic_note || "-", btns];
+          })
+        ));
+        card.append(el("p", "A report closes by itself once the quantities match: Production receives the rest, or you correct Issued Qty (the correction is logged below each request).", "muted-note"));
+        box.append(card);
+      }
+
+      // History card for one request: shortage reports + every Issued Qty change.
+      async function renderAudit(requestUuid, rows) {
+        if (!auditSupported) return null;
+        const [logRes, shortRes] = await Promise.all([
+          db.from("issue_log").select("material_id,old_qty,new_qty,changed_by,changed_at")
+            .eq("request_uuid", requestUuid).order("changed_at", { ascending: false }),
+          db.from("material_shortages").select("id,material_id,missing_qty,reason,reported_by,reported_at,logistic_note,resolved_at,resolution")
+            .eq("request_uuid", requestUuid).order("reported_at", { ascending: false })
+        ]);
+        if (logRes.error || shortRes.error) { auditSupported = false; return null; }
+        const log = logRes.data || [], shorts = shortRes.data || [];
+        await lookupNames([...log.map(l => l.changed_by), ...shorts.map(s => s.reported_by)]);
+        const code = id => {
+          const row = rows.find(r => String(r.material_id) === String(id));
+          return row?.materials?.material_code || "-";
+        };
+
+        const card = el("div", undefined, "card items-card");
+        const title = el("div", undefined, "card-title");
+        title.append(el("h3", "Issue history"), el("span", "Saved automatically · cannot be edited or deleted", "unit"));
+        card.append(title);
+
+        if (shorts.length) {
+          card.append(el("p", "Shortage reports from Production", "muted-note"));
+          card.append(simpleTable(["Reported", "Material", "Missing", "Reason", "Reply", "Status"],
+            shorts.map(s => [`${when(s.reported_at)} · ${nameFor(s.reported_by)}`, code(s.material_id),
+              formatQty(s.missing_qty), s.reason, s.logistic_note || "-",
+              s.resolved_at ? "Closed — " + (s.resolution || "") : "OPEN"])));
+        }
+        if (log.length) {
+          card.append(el("p", "Issued Qty changes", "muted-note"));
+          card.append(simpleTable(["Date / Time", "Material", "Change", "By"],
+            log.map(l => [when(l.changed_at), code(l.material_id),
+              `${formatQty(l.old_qty)} → ${formatQty(l.new_qty)}`, nameFor(l.changed_by)])));
+        } else {
+          card.append(el("p", "No Issued Qty changes recorded yet.", "muted-note"));
+        }
+        return { card, openShort: new Set(shorts.filter(s => !s.resolved_at).map(s => String(s.material_id))) };
+      }
+
       async function loadDetails() {
         details.replaceChildren();
         current.closed = false;
@@ -483,6 +626,8 @@
         });
 
         current.rows = data;
+        const audit = await renderAudit(requestUuid, data).catch(() => null);
+        if (requestUuid !== requestSelect.value) return;
         const req = approvedRequests.find(r => r.id === requestUuid) || {};
         current.closed = !!req.short_closed_at;
 
@@ -554,6 +699,9 @@
           rowFill.style.width = Math.min(100, required ? issued / required * 100 : 0) + "%";
           issueWrap.append(rowBar);
           if (minQty > 0) issueWrap.append(el("span", `Min ${formatQty(minQty)} — already received`, "hint"));
+          if (audit?.openShort.has(String(item.material_id))) {
+            issueWrap.append(el("span", "⚠ Production reported a missing quantity — see Issue history", "hint warn"));
+          }
           const issueCell = el("td"); issueCell.dataset.label = "Issued"; issueCell.append(issueWrap);
 
           const pill = el("span"); setPill(pill, issued, required);
@@ -642,6 +790,13 @@
           renderFooter(summary, footer);
           if (failures.length) notify("Some items were not saved:\n" + failures.join("\n"), "error");
           else notify(`${changes.length} item(s) saved successfully.`, "success");
+          await loadOpenShortages().catch(() => {});
+          const fresh = await renderAudit(requestUuid, current.rows).catch(() => null);
+          if (fresh && requestUuid === requestSelect.value) {
+            details.querySelector(".audit-card")?.remove();
+            fresh.card.classList.add("audit-card");
+            details.append(fresh.card);
+          }
         });
         actions.append(fillAll, saveAll);
 
@@ -653,6 +808,7 @@
         if (current.closed) actionBar.hidden = true;
         itemsCard.append(wrapper, actionBar);
         details.append(itemsCard, footer);
+        if (audit) { audit.card.classList.add("audit-card"); details.append(audit.card); }
         renderFooter(summary, footer);
         notify(current.closed
           ? "This request was closed short. Quantities are locked."
@@ -677,6 +833,7 @@
         }
 
         const outstanding = await loadRequests();
+        await loadOpenShortages().catch(() => {});
         let lastSelected = requestSelect.value;
         requestSelect.addEventListener("change", () => {
           if (unsavedCount() > 0 && !confirm("You have unsaved changes. Leave this request without saving?")) {

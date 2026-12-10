@@ -260,7 +260,7 @@ body {
     <div>
       <h1>Employee Management</h1>
       <p class="em-muted">
-        Logistic only — manage Logistic and Production employees
+        Logistic manages employees · Production can view the list and the change history
       </p>
       <p class="em-muted" id="roleInfo">
         Checking login...
@@ -387,6 +387,30 @@ body {
 
   </section>
 
+  <section class="em-card" id="historyCard">
+    <div class="em-toolbar">
+      <h2>Change History</h2>
+    </div>
+    <p class="em-muted">Every employee added or edited, who did it and when.
+    These records cannot be edited or deleted.</p>
+    <div class="em-table-wrap">
+      <table class="em-table">
+        <thead>
+          <tr>
+            <th>Date / Time</th>
+            <th>Changed By</th>
+            <th>Action</th>
+            <th>Employee</th>
+            <th>What Changed</th>
+          </tr>
+        </thead>
+        <tbody id="historyRows">
+          <tr><td colspan="5">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
@@ -411,6 +435,7 @@ let accountStatus = new Map();   // email -> { role }
 let accountStatusLoaded = false;
 let canManage = false;
 let editingId = null;
+let myEmail = "";
 
 function showMessage(text, error = false) {
   el("message").textContent = text;
@@ -441,23 +466,26 @@ async function init() {
 
  
 canManage = profile.role === "Logistic";
+myEmail = String(user.email || "").toLowerCase();
 
 // Display login role
 el("roleInfo").textContent =
   `${user.email} | Role: ${profile.role}`;
 
-// Employee Management is for Logistic only.
-if (!canManage) {
+// Logistic manages; Production can only view (to spot fake employees).
+if (!["Logistic", "Production"].includes(profile.role)) {
   document.querySelectorAll(".em-stats, .em-card, .em-toolbar")
     .forEach(node => { node.hidden = true; });
   el("addBtn").hidden = true;
-  showMessage("Access denied. Employee Management is for Logistic users only.", true);
+  showMessage("Access denied. Please log in with a Production or Logistic account.", true);
   return;
 }
 
   el("addBtn").hidden = !canManage;
+  if (!canManage) showMessage("View only. Only Logistic can add or edit employees.");
 
   await loadEmployees();
+  await loadHistory();
 }
 
 async function loadEmployees() {
@@ -573,7 +601,10 @@ function renderEmployees() {
 
     const action = document.createElement("td");
 
-    if (canManage) {
+    if (canManage && myEmail && String(employee.email || "").toLowerCase() === myEmail) {
+      action.textContent = "Your record";
+      action.title = "Ask another Logistic staff member to change your own record.";
+    } else if (canManage) {
       const button = document.createElement("button");
       button.textContent = "Edit";
       button.className = "em-btn secondary";
@@ -587,6 +618,78 @@ function renderEmployees() {
     }
 
     row.appendChild(action);
+    tbody.appendChild(row);
+  }
+}
+
+// ---------- change history (sql/013) ----------
+const HISTORY_FIELDS = {
+  employee_id: "Employee ID", full_name: "Name", email: "Login Email",
+  department: "Department", position: "Position", is_active: "Status"
+};
+
+function showValue(key, value) {
+  if (key === "is_active") return value === false ? "Inactive" : "Active";
+  return value == null || value === "" ? "-" : String(value);
+}
+
+function describeChange(change) {
+  const before = change.before_data || {};
+  const after = change.after_data || {};
+  const parts = [];
+  for (const [key, label] of Object.entries(HISTORY_FIELDS)) {
+    if (change.action === "insert") {
+      if (after[key] != null && after[key] !== "") parts.push(`${label}: ${showValue(key, after[key])}`);
+    } else if (change.action === "update") {
+      if (JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null)) {
+        parts.push(`${label}: ${showValue(key, before[key])} → ${showValue(key, after[key])}`);
+      }
+    }
+  }
+  if (change.action === "delete") parts.push("Removed");
+  return parts.join(" · ") || "No visible change";
+}
+
+async function loadHistory() {
+  const tbody = el("historyRows");
+  const { data, error } = await db
+    .from("employee_changes")
+    .select("id,action,employee_id,full_name,before_data,after_data,changed_by,changed_at")
+    .order("changed_at", { ascending: false })
+    .limit(100);
+
+  tbody.replaceChildren();
+  if (error) {
+    const row = document.createElement("tr");
+    addCell(row, "Change history is not available yet (run sql/013).").colSpan = 5;
+    tbody.appendChild(row);
+    return;
+  }
+  if (!data || !data.length) {
+    const row = document.createElement("tr");
+    addCell(row, "No changes recorded yet.").colSpan = 5;
+    tbody.appendChild(row);
+    return;
+  }
+
+  const ids = [...new Set(data.map(c => c.changed_by).filter(Boolean))];
+  const names = new Map();
+  if (ids.length) {
+    const { data: rows } = await db.rpc("user_display_names", { p_ids: ids });
+    (rows || []).forEach(r => names.set(r.user_id, r.display_name));
+  }
+  const actionLabel = { insert: "Added", update: "Edited", delete: "Removed" };
+
+  for (const change of data) {
+    const row = document.createElement("tr");
+    addCell(row, new Date(change.changed_at).toLocaleString("en-MY"));
+    addCell(row, change.changed_by
+      ? (names.get(change.changed_by) || "User " + String(change.changed_by).slice(0, 8))
+      : "Supabase dashboard");
+    const act = addCell(row, actionLabel[change.action] || change.action);
+    if (change.action === "insert") act.style.color = "#6ee7b7";
+    addCell(row, [change.employee_id, change.full_name].filter(Boolean).join(" — "));
+    addCell(row, describeChange(change));
     tbody.appendChild(row);
   }
 }
@@ -673,6 +776,7 @@ async function saveEmployee(event) {
 
   showMessage("Employee saved successfully.");
   await loadEmployees();
+  await loadHistory();
 }
 
 el("addBtn").addEventListener("click", openNewEmployee);

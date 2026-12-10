@@ -383,6 +383,23 @@
       color: var(--muted);
     }
 
+    .shortage-info {
+      margin: 14px 0 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(248, 113, 113, 0.10);
+      color: #fecaca;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .shortage-info.resolved {
+      border-color: rgba(110, 231, 183, 0.4);
+      background: rgba(110, 231, 183, 0.08);
+      color: #a7f3d0;
+    }
+
     .small-note {
       color: var(--muted);
       font-size: 12px;
@@ -481,7 +498,7 @@
       </a>
 
       <a href="employees.html"
-         data-roles="Logistic"
+         data-roles="Production,Logistic"
          data-icon="employees">
         Employee Management
       </a>
@@ -591,6 +608,8 @@
 
         </div>
 
+        <div class="shortage-info" id="shortageInfo" hidden></div>
+
         <div class="two-columns">
 
           <div class="field">
@@ -645,12 +664,25 @@
             type="button">
             Refresh Materials
           </button>
+
+          <button
+            class="btn btn-secondary"
+            id="reportShortageButton"
+            type="button"
+            disabled
+            title="Use this if Logistic recorded more than you actually received">
+            Report Missing Qty
+          </button>
         </div>
 
         <p class="small-note">
           The confirmed quantity cannot exceed the
           remaining issued quantity. Multiple partial
           receiving confirmations are supported.
+          If Logistic recorded more than you physically
+          received, confirm what you got, then press
+          Report Missing Qty. Logistic and the report page
+          will see it until the quantities match.
         </p>
 
       </form>
@@ -717,6 +749,7 @@
   let currentRole = null;
   let receivableRows = [];
   let submitting = false;
+  let shortages = [];          // sql/013 material_shortages (own requests)
 
   // =====================================
   // SVG ICONS
@@ -929,6 +962,7 @@
     $("remainingQty").textContent = "0";
     $("confirmQty").value = "";
     $("confirmQty").removeAttribute("max");
+    showShortageInfo(null);
   }
 
   function selectedMaterial() {
@@ -1002,6 +1036,7 @@
       $("remainingQty").textContent = "0";
       $("confirmQty").value = "";
       $("confirmQty").removeAttribute("max");
+      showShortageInfo(null);
       return;
     }
 
@@ -1016,6 +1051,105 @@
 
     $("confirmQty").max = String(row.remaining_qty);
     $("confirmQty").value = "";
+    showShortageInfo(row);
+  }
+
+  // =====================================
+  // SHORTAGE REPORTS (sql/013)
+  // =====================================
+
+  function shortageFor(row) {
+    if (!row) return null;
+    return shortages.find(s =>
+      s.request_uuid === row.request_uuid &&
+      String(s.material_id) === String(row.material_id) &&
+      !s.resolved_at
+    ) || null;
+  }
+
+  function showShortageInfo(row) {
+    const box = $("shortageInfo");
+    const button = $("reportShortageButton");
+    const open = shortageFor(row);
+
+    button.disabled = !row || Number(row.remaining_qty) <= 0 || !!open;
+
+    if (!open) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+
+    const lines = [
+      `⚠ You reported ${formatQty(open.missing_qty)} missing on ` +
+      `${formatDate(open.reported_at)}: ${open.reason}`
+    ];
+    if (open.logistic_note) {
+      lines.push(`Logistic replied: ${open.logistic_note}`);
+    } else {
+      lines.push("Waiting for Logistic to respond.");
+    }
+    box.className = "shortage-info";
+    box.textContent = lines.join("\n");
+    box.style.whiteSpace = "pre-line";
+    box.hidden = false;
+  }
+
+  async function loadShortages() {
+    const { data, error } = await db
+      .from("material_shortages")
+      .select("id,request_uuid,material_id,missing_qty,reason,reported_at,logistic_note,resolved_at")
+      .order("reported_at", { ascending: false });
+
+    // Table not installed yet (sql/013 not run): hide the feature.
+    if (error) {
+      shortages = [];
+      $("reportShortageButton").hidden = true;
+      return;
+    }
+    shortages = data || [];
+  }
+
+  async function reportShortage() {
+    const row = selectedMaterial();
+    if (!row) {
+      showMessage("Please select a Request ID and Material first.", "error");
+      return;
+    }
+
+    const missing = Number(row.remaining_qty);
+    const reason = window.prompt(
+      `Logistic recorded ${formatQty(row.issued_qty)} issued for ` +
+      `${row.material_code}, you have confirmed ${formatQty(row.received_qty)}.\n\n` +
+      `Report ${formatQty(missing)} as NOT received?\n` +
+      `Write the reason (e.g. "Only got 5 rolls", "Wrong item given"):`
+    );
+    if (reason === null) return;
+    if (!reason.trim()) {
+      showMessage("Please write a reason for the missing quantity.", "error");
+      return;
+    }
+
+    $("reportShortageButton").disabled = true;
+    const { error } = await db.rpc("report_shortage", {
+      p_request_uuid: row.request_uuid,
+      p_material_id: String(row.material_id),
+      p_reason: reason.trim()
+    });
+
+    if (error) {
+      showMessage("Unable to report: " + error.message, "error");
+      $("reportShortageButton").disabled = false;
+      return;
+    }
+
+    await loadShortages();
+    showShortageInfo(row);
+    showMessage(
+      `Reported ${formatQty(missing)} ${row.material_code} as not received. ` +
+      "Logistic can see this report.",
+      "success"
+    );
   }
 
   // =====================================
@@ -1032,6 +1166,8 @@
     if (error) throw error;
 
     receivableRows = data || [];
+
+    await loadShortages();
 
     populateRequests();
 
@@ -1365,6 +1501,12 @@
   $("receivingForm").addEventListener(
     "submit",
     submitReceiving
+  );
+
+  $("reportShortageButton").addEventListener(
+    "click",
+    () => reportShortage().catch(error =>
+      showMessage(error.message, "error"))
   );
 
   $("refreshButton").addEventListener(
