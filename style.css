@@ -1019,6 +1019,8 @@ textarea {
 .dpr-history-items { padding: 6px 4px 14px; }
 .dpr-history-items .dpr-items-table { min-width: 0; }
 .dpr-history-note { margin: 0 0 10px; color: #fda4af; font-size: 14px; }
+.dpr-history-sub { margin: 14px 0 6px; color: #8fa1b9; font-size: 13px; font-weight: 600; }
+.dpr-history-log { margin: 0; padding-left: 18px; color: #cbd5e1; font-size: 13px; line-height: 1.7; }
 
 /* =====================================
    MATERIAL PICKER (dropdown with ▾ button)
