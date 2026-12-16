@@ -11,6 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
 <script src="config.js?v=1"></script>
 <script src="mobile.js?v=1" defer></script>
+<script src="receipt-photos.js?v=20261216a"></script>
 
   <style>
     :root {
@@ -201,6 +202,8 @@
     }
 
     /* FORM */
+
+    .photo-hint { margin: 8px 0 0; font-size: 13px; opacity: .75; }
 
     .field {
       margin-bottom: 19px;
@@ -650,6 +653,16 @@
           ></textarea>
         </div>
 
+        <div class="field">
+          <label>Photo of materials received (optional, up to 3)</label>
+          <div class="rp-buttons">
+            <button class="rp-btn" id="photoCameraButton" type="button">Take Photo</button>
+            <button class="rp-btn" id="photoGalleryButton" type="button">Choose from Gallery</button>
+          </div>
+          <div class="rp-previews" id="photoPreviews"></div>
+          <p class="photo-hint">Snap the materials and their labels as proof. Photos are saved with the Receipt No. and cannot be deleted.</p>
+        </div>
+
         <div class="action-row">
           <button
             class="btn btn-primary"
@@ -709,6 +722,7 @@
               <th>Received By</th>
               <th>Date / Time</th>
               <th>Remarks</th>
+              <th>Photo</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -1258,10 +1272,25 @@
       receiptNo = saved?.receipt_no ||
         "RCV-" + String(data || "").replace(/-/g, "").slice(0, 8).toUpperCase();
 
+      let photoNote = "";
+      if (pendingPhotos.length) {
+        showMessage("Receipt " + receiptNo + " saved. Uploading photos...", "info");
+        const files = pendingPhotos.map(p => p.file);
+        const result = await uploadPhotos(data, files);
+        clearPendingPhotos();
+        if (result.saved) photoNote += " " + result.saved + " photo(s) saved.";
+        if (result.failed.length) {
+          photoNote += " " + result.failed.length +
+            " photo(s) not saved (" + result.failed[0] + "). " +
+            "Use Add Photo in Receiving History to try again.";
+        }
+        await loadHistory();
+      }
+
       showMessage(
         "Material receiving confirmed successfully! " +
-        "Receipt No: " + receiptNo,
-        "success"
+        "Receipt No: " + receiptNo + "." + photoNote,
+        photoNote.includes("not saved") ? "error" : "success"
       );
 
     } catch (error) {
@@ -1275,6 +1304,74 @@
       $("confirmButton").disabled = false;
     }
   }
+
+  // =====================================
+  // RECEIVING PHOTOS (sql/014)
+  // =====================================
+
+  const pendingPhotos = [];
+
+  function renderPendingPhotos() {
+    const box = $("photoPreviews");
+    box.replaceChildren();
+    pendingPhotos.forEach((p, i) => {
+      const wrap = document.createElement("div");
+      wrap.className = "rp-thumb";
+      const img = document.createElement("img");
+      img.src = p.url;
+      img.alt = "Photo " + (i + 1);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "×";
+      del.setAttribute("aria-label", "Remove photo " + (i + 1));
+      del.addEventListener("click", () => {
+        URL.revokeObjectURL(p.url);
+        pendingPhotos.splice(i, 1);
+        renderPendingPhotos();
+      });
+      wrap.append(img, del);
+      box.appendChild(wrap);
+    });
+    const full = pendingPhotos.length >= ReceiptPhotos.MAX_PHOTOS;
+    $("photoCameraButton").disabled = full;
+    $("photoGalleryButton").disabled = full;
+  }
+
+  async function addPendingPhoto(useCamera) {
+    if (pendingPhotos.length >= ReceiptPhotos.MAX_PHOTOS) return;
+    const file = await ReceiptPhotos.pick(useCamera);
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showMessage("Please choose a photo (image file).", "error");
+      return;
+    }
+    pendingPhotos.push({ file, url: URL.createObjectURL(file) });
+    renderPendingPhotos();
+  }
+
+  function clearPendingPhotos() {
+    pendingPhotos.forEach(p => URL.revokeObjectURL(p.url));
+    pendingPhotos.length = 0;
+    renderPendingPhotos();
+  }
+
+  // Upload photos for a receipt. Returns { saved, failed: [messages] }.
+  async function uploadPhotos(receiptId, files) {
+    let saved = 0;
+    const failed = [];
+    for (const file of files) {
+      try {
+        await ReceiptPhotos.upload(db, currentUser.id, receiptId, file);
+        saved++;
+      } catch (e) {
+        failed.push(e.message || String(e));
+      }
+    }
+    return { saved, failed };
+  }
+
+  $("photoCameraButton").addEventListener("click", () => addPendingPhoto(true));
+  $("photoGalleryButton").addEventListener("click", () => addPendingPhoto(false));
 
   // =====================================
   // RECEIVING HISTORY
@@ -1311,7 +1408,7 @@
 
     const loading = document.createElement("tr");
     addCell(loading, "Loading...");
-    loading.lastChild.colSpan = 8;
+    loading.lastChild.colSpan = 9;
     body.appendChild(loading);
 
     const historyColumns = `
@@ -1355,7 +1452,7 @@
       addCell(
         tr,
         "Unable to load history: " + error.message
-      ).colSpan = 8;
+      ).colSpan = 9;
 
       body.appendChild(tr);
       return;
@@ -1364,13 +1461,14 @@
     body.replaceChildren();
 
     const names = await lookupNames((data || []).map(r => r.received_by));
+    const photos = await ReceiptPhotos.list(db, (data || []).map(r => r.id));
 
     if (!data || data.length === 0) {
       const tr = document.createElement("tr");
       addCell(
         tr,
         "No receiving history yet."
-      ).colSpan = 8;
+      ).colSpan = 9;
 
       body.appendChild(tr);
       return;
@@ -1407,6 +1505,40 @@
       );
 
       addCell(tr, record.remarks || "-");
+
+      const photoCell = document.createElement("td");
+      const list = photos?.get(String(record.id)) || [];
+      if (photos === null) {
+        photoCell.textContent = "-";
+      } else {
+        if (list.length) {
+          photoCell.appendChild(ReceiptPhotos.viewButton(
+            db, list, (record.receipt_no || "Receipt") + " · " + materialLabel));
+        }
+        if (record.received_by === currentUser.id && list.length < ReceiptPhotos.MAX_PHOTOS) {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.className = "rp-link";
+          add.style.marginLeft = list.length ? "10px" : "0";
+          add.textContent = "Add Photo";
+          add.addEventListener("click", async () => {
+            const file = await ReceiptPhotos.pick(true);
+            if (!file) return;
+            add.disabled = true;
+            add.textContent = "Uploading...";
+            const result = await uploadPhotos(record.id, [file]);
+            if (result.failed.length) {
+              showMessage("Photo not saved: " + result.failed[0], "error");
+            } else {
+              showMessage("Photo saved for " + (record.receipt_no || "receipt") + ".", "success");
+            }
+            await loadHistory();
+          });
+          photoCell.appendChild(add);
+        }
+        if (!photoCell.childNodes.length) photoCell.textContent = "-";
+      }
+      tr.appendChild(photoCell);
 
       const statusCell = document.createElement("td");
 

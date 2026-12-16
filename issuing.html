@@ -162,7 +162,9 @@
       td.mat::before { content: none; }
       .hint { text-align: right; }
     }
-  </style>
+      .photo-list { display: grid; gap: 8px; margin: 0; padding: 0 22px 14px; font-size: 14px; }
+    .photo-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+</style>
 </head>
 <body>
   <header class="topbar">
@@ -217,6 +219,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
 <script src="config.js?v=1"></script>
 <script src="mobile.js?v=1" defer></script>
+<script src="receipt-photos.js?v=20261216a"></script>
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
       "use strict";
@@ -575,6 +578,31 @@
         const title = el("div", undefined, "card-title");
         title.append(el("h3", "Issue history"), el("span", "Saved automatically · cannot be edited or deleted", "unit"));
         card.append(title);
+
+        // Photos Production took when receiving (sql/014).
+        if (window.ReceiptPhotos) {
+          const recRes = await db.from("production_receipts")
+            .select("id,material_id,receipt_no,received_at,received_qty")
+            .eq("request_uuid", requestUuid).order("received_at", { ascending: true });
+          const photoMap = recRes.error ? null : await ReceiptPhotos.list(db, (recRes.data || []).map(r => r.id));
+          if (photoMap) {
+            const withPhotos = (recRes.data || []).filter(r => photoMap.has(String(r.id)));
+            card.append(el("p", withPhotos.length
+              ? "Photos taken by Production when receiving"
+              : "No receiving photos from Production yet.", "muted-note"));
+            if (withPhotos.length) {
+              const list = el("div", undefined, "photo-list");
+              withPhotos.forEach(r => {
+                const photos = photoMap.get(String(r.id));
+                const line = el("div", undefined, "photo-line");
+                line.append(el("span", `${r.receipt_no || "Receipt"} · ${code(r.material_id)} · ${formatQty(r.received_qty)} received · ${when(r.received_at)}`));
+                line.append(ReceiptPhotos.viewButton(db, photos, `${r.receipt_no || "Receipt"} · ${code(r.material_id)}`));
+                list.append(line);
+              });
+              card.append(list);
+            }
+          }
+        }
 
         if (shorts.length) {
           card.append(el("p", "Shortage reports from Production", "muted-note"));
