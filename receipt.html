@@ -110,6 +110,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.104.1/dist/umd/supabase.js"></script>
 <script src="config.js?v=1"></script>
 <script src="mobile.js?v=1" defer></script>
+<script src="receipt-photos.js?v=20261216a"></script>
   <script>
     "use strict";
     const SUPABASE_URL = window.DPR_CONFIG.supabaseUrl;
@@ -186,7 +187,7 @@
 
       // Production's confirmations and shortage reports (sql/013) — proof both sides agree.
       const [recRes, shortRes] = await Promise.all([
-        client.from("production_receipts").select("material_id,received_qty").eq("request_uuid", request.id),
+        client.from("production_receipts").select("id,material_id,received_qty").eq("request_uuid", request.id),
         client.from("material_shortages").select("material_id,missing_qty,reason,logistic_note,resolved_at").eq("request_uuid", request.id)
       ]);
       const received = new Map();
@@ -226,6 +227,14 @@
       const notYet = sorted.filter(d => (received.get(String(d.material_id)) || 0) < Number(d.issued_quantity || 0));
       if (!notYet.length) addCheck("✓ Production has confirmed receiving every issued quantity.");
       else addCheck(`Production has not yet confirmed all issued quantities (${notYet.length} material(s)). The receipt shows what was issued; Production's confirmation will follow.`, "pending");
+      if (window.ReceiptPhotos && recRes.data && recRes.data.length) {
+        const photoMap = await ReceiptPhotos.list(client, recRes.data.map(r => r.id));
+        if (photoMap) {
+          const count = [...photoMap.values()].reduce((n, l) => n + l.length, 0);
+          if (count) addCheck(`✓ Production attached ${count} photo(s) of the materials received as proof.`);
+          else addCheck("No receiving photo attached by Production yet.", "pending");
+        }
+      }
       shorts.forEach(sh => {
         const code = map.get(sh.material_id)?.material_code || "material";
         addCheck(sh.resolved_at
